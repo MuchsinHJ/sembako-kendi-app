@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
-import { server } from '../../test/msw/server';
+import { server, transactionFixtures } from '../../test/msw/server';
 import { produkFixtures, registerProduct, type FixtureProduct } from '../../test/msw/handlers';
 import { renderWithProviders } from '../../test/helpers';
 import { PosPage } from './components/PosPage';
@@ -256,6 +256,54 @@ describe('Riwayat Transaksi', () => {
     );
     await waitFor(() => expect(screen.queryByTestId('badge-batal')).not.toBeInTheDocument());
     server.events.removeListener('request:start', onRequest);
+  });
+
+  it('utang yang sudah lunas menampilkan rincian cicilan di detail Riwayat', async () => {
+    const t2 = transactionFixtures.find((t) => t.id === 't2');
+    if (!t2) throw new Error('fixture t2 tidak ada');
+    const bayar = (id: string, tgl: string, jumlah: string, sisa: string) => ({
+      id,
+      transactionId: 't2',
+      tanggalBayar: tgl,
+      jumlahBayar: jumlah,
+      saldoSetelahBayar: sisa,
+      dicatatOlehId: t2.dibuatOlehId,
+      dicatatOleh: t2.dibuatOleh,
+    });
+    const lunas = {
+      ...t2,
+      statusPembayaran: 'LUNAS' as const,
+      sisaSaldoUtang: null,
+      uangDiterima: '10000.00',
+      payments: [
+        bayar('c1', '2026-11-20T03:00:00.000Z', '16000.00', '10000.00'),
+        bayar('c2', '2026-11-25T03:00:00.000Z', '10000.00', '0.00'),
+      ],
+    };
+    server.use(
+      http.get('*/api/v1/transactions', () =>
+        HttpResponse.json({
+          success: true,
+          data: { data: [lunas], pagination: { page: 1, limit: 10, total: 1, totalPages: 1 } },
+        }),
+      ),
+      http.get('*/api/v1/transactions/:id', () => HttpResponse.json({ success: true, data: lunas })),
+    );
+    renderAt('/riwayat', <RiwayatPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /Rp36\.000/ }));
+
+    const riwayat = within(await screen.findByRole('region', { name: 'Riwayat cicilan' }));
+    expect(riwayat.getByText(/Utang lunas pada 25 November 2026/)).toBeInTheDocument();
+    expect(riwayat.getByText(/Cicilan ke-1/)).toBeInTheDocument();
+    expect(riwayat.getByText('Rp16.000')).toBeInTheDocument();
+    expect(riwayat.getByText(/Cicilan ke-2/)).toBeInTheDocument();
+    expect(riwayat.getByText('Rp10.000', { selector: 'span.font-bold' })).toBeInTheDocument();
+    expect(riwayat.getByText('Rp0')).toBeInTheDocument(); // sisa utang setelah cicilan terakhir
+    // Ringkasan pembayaran: dari mana uang pelunasan berasal.
+    expect(screen.getByText('Uang diterima saat belanja')).toBeInTheDocument();
+    expect(screen.getByText('Dibayar lewat cicilan')).toBeInTheDocument();
+    expect(screen.getByText('Sisa utang')).toBeInTheDocument();
+    expect(screen.queryByText('Kembalian')).not.toBeInTheDocument();
   });
 
   it('transaksi 24 jam terakhir: batalkan dari detail → dialog konfirmasi → status Dibatalkan', async () => {

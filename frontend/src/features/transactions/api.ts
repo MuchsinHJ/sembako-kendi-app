@@ -149,7 +149,8 @@ export function useRecordPayment(transactionId: string) {
     mutationFn: (jumlahBayar: number) => recordPaymentApi(transactionId, jumlahBayar),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['debts'] });
-      qc.invalidateQueries({ queryKey: ['transactions', transactionId] });
+      // Seluruh cache transaksi: detail Riwayat + daftar yang difilter Lunas/Utang ikut berubah.
+      qc.invalidateQueries({ queryKey: ['transactions'] });
       qc.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
       qc.invalidateQueries({ queryKey: ['reports'] });
     },

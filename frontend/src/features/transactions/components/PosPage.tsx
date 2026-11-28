@@ -337,7 +337,7 @@ export function PosPage() {
 
   const catatanHabis = jumlahHabis > 0 && (
     <p className="text-xs text-muted">
-      {jumlahHabis} produk stok habis tidak ditampilkan. Tambah stoknya di Katalog.
+      {jumlahHabis} produk stok habis tidak ditampilkan. Tambah stoknya di Produk.
     </p>
   );
 

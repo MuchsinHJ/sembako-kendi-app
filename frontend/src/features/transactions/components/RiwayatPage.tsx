@@ -194,6 +194,8 @@ function TransactionDetail({
   const dibatalkan = t.statusTransaksi === 'DIBATALKAN';
   const bisaVoid = !dibatalkan && hitungSisaVoid(t.createdAt);
   const utang = t.statusPembayaran === 'UTANG';
+  const adaCicilan = !dibatalkan && (t.payments?.length ?? 0) > 0;
+  const totalCicilan = (t.payments ?? []).reduce((s, p) => s + Number(p.jumlahBayar), 0);
 
   const banner = dibatalkan && (
     <div
@@ -265,7 +267,10 @@ function TransactionDetail({
             value={<NominalTransaksi t={t}>{formatRupiah(t.total)}</NominalTransaksi>}
             valueClass="text-[15px] font-bold"
           />
-          <DetailRow label="Uang diterima" value={formatRupiah(t.uangDiterima ?? 0)} />
+          <DetailRow label="Uang diterima saat belanja" value={formatRupiah(t.uangDiterima ?? 0)} />
+          {adaCicilan && (
+            <DetailRow label="Dibayar lewat cicilan" value={formatRupiah(totalCicilan)} />
+          )}
           <div className="h-px bg-line-soft" />
           {dibatalkan ? (
             <>
@@ -275,7 +280,7 @@ function TransactionDetail({
                 labelClass="font-semibold"
                 valueClass="text-base font-bold text-muted"
               />
-              <DetailRow label="Status transaksi" value={utang ? 'Utang' : 'Lunas'} />
+              <DetailRow label="Status pembayaran" value={utang ? 'Utang' : 'Lunas'} />
             </>
           ) : utang ? (
             <DetailRow
@@ -283,6 +288,14 @@ function TransactionDetail({
               value={formatRupiah(t.sisaSaldoUtang ?? 0)}
               labelClass="font-semibold text-danger"
               valueClass="text-base font-bold text-danger"
+            />
+          ) : adaCicilan ? (
+            /* Utang yang sudah dilunasi lewat cicilan: tidak ada kembalian, tampilkan sisa 0. */
+            <DetailRow
+              label="Sisa utang"
+              value={formatRupiah(t.sisaSaldoUtang ?? 0)}
+              labelClass="font-semibold text-primary-soft"
+              valueClass="text-base font-bold text-primary-soft"
             />
           ) : (
             <DetailRow
@@ -293,6 +306,38 @@ function TransactionDetail({
             />
           )}
         </DetailCard>
+
+        {/* Kartu Riwayat Cicilan: tiap pembayaran utang, urut dari yang pertama. */}
+        {adaCicilan && (
+          <section aria-label="Riwayat cicilan">
+            <DetailCard title="Riwayat cicilan">
+              <p className="text-xs text-muted">
+                {utang
+                  ? 'Pembayaran yang sudah dicatat. Sisanya masih utang.'
+                  : `Utang lunas pada ${formatTanggalJam(t.payments[t.payments.length - 1]?.tanggalBayar ?? t.createdAt)}.`}
+              </p>
+              {t.payments.map((p, idx) => (
+                <div key={p.id} className="flex flex-col gap-1">
+                  {idx > 0 && <div className="mb-1 h-px bg-line-soft" />}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] text-muted">
+                      Cicilan ke-{idx + 1} · {formatTanggalJam(p.tanggalBayar)}
+                    </span>
+                    <span className="text-sm font-bold tabular-nums text-primary">
+                      {formatRupiah(p.jumlahBayar)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] text-muted">Sisa utang setelah dibayar</span>
+                    <span className="text-xs font-semibold tabular-nums text-primary-soft">
+                      {formatRupiah(p.saldoSetelahBayar)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </DetailCard>
+          </section>
+        )}
 
         {/* Kartu Data Pembeli */}
         {(t.namaPembeli || t.noHpPembeli) && (

@@ -227,7 +227,7 @@ function TransaksiTerbaru() {
 function StokMenipis({ produk }: { produk: DashboardSummary['produkLowStock'] }) {
   return (
     <Panel
-      title="Stok menipis"
+      title="Stok menipis atau habis"
       icon={TriangleAlert}
       tone="warning"
       action={
@@ -356,7 +356,7 @@ export function HomeWide({
           <MetricCard
             label="Perkiraan untung"
             value={formatRupiah(data.hariIni.profit)}
-            hint="Hari ini, penjualan dikurangi harga beli"
+            hint="keuntungan hari ini"
           />
           <MetricCard
             tone="warning"

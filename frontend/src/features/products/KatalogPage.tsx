@@ -325,7 +325,7 @@ const BAGIAN: Record<
 > = {
   siap: {
     judul: 'Siap dijual',
-    ket: 'Bisa dipilih saat mencatat transaksi.',
+    ket: 'Tersedia untuk dijual di Transaksi.',
     filter: { status: 'AKTIF', stok: 'tersedia' },
   },
   habis: {
