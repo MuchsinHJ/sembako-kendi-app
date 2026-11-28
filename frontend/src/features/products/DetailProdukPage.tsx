@@ -102,7 +102,9 @@ export function DetailProdukPage() {
       },
       onError: (err: unknown) => {
         setNonaktifOpen(false);
-        setActionMsg(err instanceof ApiError ? err.message : 'Gagal menonaktifkan produk.');
+        setActionMsg(
+          err instanceof ApiError ? err.message : 'Gagal menghentikan penjualan produk.',
+        );
       },
     });
   }
@@ -121,12 +123,8 @@ export function DetailProdukPage() {
 
   const overlays = (
     <>
-      <ProductFormModal
-        key={`${p.id}-${p.updatedAt}`}
-        open={editOpen}
-        onClose={() => setEditOpen(false)}
-        initial={p}
-      />
+      {/* Key stabil: refetch (updatedAt berubah) tidak boleh me-remount modal yang terbuka. */}
+      <ProductFormModal key={p.id} open={editOpen} onClose={() => setEditOpen(false)} initial={p} />
       <StockAdjustModal open={adjustOpen} onClose={() => setAdjustOpen(false)} product={p} />
       {isTitipan && p.consignor && (
         <MovementModal
@@ -142,17 +140,17 @@ export function DetailProdukPage() {
         />
       )}
 
-      {/* Dialog Konfirmasi Nonaktifkan Produk (pen kHwod) */}
+      {/* Dialog Konfirmasi Berhenti Jual (pen kHwod) */}
       <ConfirmDialog
         open={nonaktifOpen}
         onClose={() => setNonaktifOpen(false)}
-        title="Nonaktifkan produk ini?"
+        title="Berhenti jual produk ini?"
         chip={<DialogChip>{p.nama}</DialogChip>}
         description={
           <>
-            Produk tidak lagi tersedia untuk transaksi baru. Riwayat transaksi dan laporan lama
-            tetap tersimpan.
-            {isTitipan && ' Produk titipan hanya dapat dinonaktifkan jika stoknya 0.'}
+            Produk tidak bisa dipilih lagi saat mencatat transaksi. Riwayat dan laporan lama tetap
+            tersimpan.
+            {isTitipan && ' Barang titipan hanya bisa berhenti dijual saat stoknya 0.'}
           </>
         }
         actions={
@@ -167,7 +165,7 @@ export function DetailProdukPage() {
               disabled={updateStatus.isPending}
             >
               <PowerOff className="size-4" aria-hidden="true" />
-              {updateStatus.isPending ? 'Menyimpan…' : 'Nonaktifkan Produk'}
+              {updateStatus.isPending ? 'Menyimpan…' : 'Berhenti Jual'}
             </Button>
           </>
         }
@@ -178,7 +176,7 @@ export function DetailProdukPage() {
         onClose={() => setHapusOpen(false)}
         title="Hapus produk ini?"
         chip={<DialogChip>{p.nama}</DialogChip>}
-        description="Produk akan dihapus permanen. Hapus hanya diizinkan bila produk belum pernah dipakai dalam transaksi."
+        description="Produk akan dihapus selamanya. Ini hanya bisa untuk produk yang belum pernah dipakai dalam transaksi."
         actions={
           <>
             <Button variant="secondary" className="w-full" onClick={() => setHapusOpen(false)}>
@@ -202,7 +200,7 @@ export function DetailProdukPage() {
         open={hasTransaction}
         onClose={() => setHasTransaction(false)}
         title="Produk tidak dapat dihapus"
-        description="Produk ini sudah memiliki riwayat transaksi. Hapus permanen tidak diizinkan — nonaktifkan produk agar tidak muncul dalam transaksi baru."
+        description="Produk ini sudah pernah dipakai dalam transaksi, jadi tidak bisa dihapus. Pilih Berhenti Jual agar produk tidak muncul lagi saat mencatat transaksi."
         actions={
           <>
             <Button variant="secondary" className="w-full" onClick={() => setHasTransaction(false)}>
@@ -216,7 +214,7 @@ export function DetailProdukPage() {
                 disabled={updateStatus.isPending}
               >
                 <PowerOff className="size-4" aria-hidden="true" />
-                Nonaktifkan Produk
+                Berhenti Jual
               </Button>
             )}
           </>
@@ -233,10 +231,10 @@ export function DetailProdukPage() {
           <Check className="size-[34px] text-primary" aria-hidden="true" />
         </div>
         <div role="status" className="flex w-full flex-col items-center gap-2">
-          <h1 className="text-xl font-bold text-primary">Produk berhasil dinonaktifkan</h1>
+          <h1 className="text-xl font-bold text-primary">Produk berhenti dijual</h1>
           <DialogChip>{p.nama}</DialogChip>
           <p className="text-[12.5px] text-muted">
-            Produk kini berstatus Nonaktif dan tidak bisa dipilih pada transaksi baru.
+            Produk kini berstatus Tidak dijual dan tidak bisa dipilih saat mencatat transaksi.
           </p>
         </div>
         <div className="flex w-full items-start gap-2 rounded-[12px] border border-line-soft bg-surface px-3 py-2.5 text-left">
@@ -299,13 +297,13 @@ export function DetailProdukPage() {
                 <span className="text-[12.5px] text-muted">Status</span>
                 <Badge
                   variant={nonaktif ? 'netral' : 'lunas'}
-                  label={nonaktif ? 'Nonaktif' : 'Aktif'}
+                  label={nonaktif ? 'Tidak dijual' : 'Dijual'}
                 />
               </div>
               <div className="h-px bg-line-soft" />
               <RincianRow label="Kategori" value={p.kategori} />
               <div className="h-px bg-line-soft" />
-              <RincianRow label="Tipe" value={isTitipan ? 'Titipan' : 'Milik sendiri'} />
+              <RincianRow label="Tipe" value={isTitipan ? 'Titipan' : 'Barang toko'} />
               {isTitipan && p.consignor && (
                 <>
                   <div className="h-px bg-line-soft" />
@@ -331,23 +329,23 @@ export function DetailProdukPage() {
                 [
                   ['Harga jual', formatRupiah(p.hargaJual), 'Per unit', 'dark'],
                   [
-                    isTitipan ? 'Harga setor' : 'Harga modal',
+                    isTitipan ? 'Harga dari penitip' : 'Harga beli',
                     formatRupiah(p.hargaModal),
-                    isTitipan ? 'Ke penitip' : 'Per unit',
+                    isTitipan ? 'Dibayar ke penitip' : 'Per unit',
                     'surface',
                   ],
                   [
-                    'Margin',
+                    'Untung per barang',
                     formatRupiah(margin),
                     Number(p.hargaJual) > 0
-                      ? `${Math.round((margin / Number(p.hargaJual)) * 100)}% dari harga jual`
+                      ? `Persentase untung ${Math.round((margin / Number(p.hargaJual)) * 100)}%`
                       : '–',
                     'surface',
                   ],
                   [
                     'Stok saat ini',
                     String(p.stok),
-                    `Minimum ${p.stokMinimum}`,
+                    `Batas menipis ${p.stokMinimum}`,
                     menipis && !nonaktif ? 'warning' : 'surface',
                   ],
                 ] as const
@@ -415,8 +413,8 @@ export function DetailProdukPage() {
                 <div className="flex items-start gap-2 rounded-[12px] bg-surface-muted px-3 py-2.5">
                   <Info className="mt-px size-4 shrink-0 text-muted" aria-hidden="true" />
                   <p className="text-[12.5px] text-muted">
-                    Produk ini sudah nonaktif. Aktifkan kembali lewat Edit Produk bila ingin dijual
-                    lagi.
+                    Produk ini tidak dijual. Buka Edit Produk lalu pilih status Dijual untuk
+                    menjualnya lagi.
                   </p>
                 </div>
               ) : (
@@ -427,7 +425,7 @@ export function DetailProdukPage() {
                     onClick={() => setAdjustOpen(true)}
                   >
                     <ArrowUpDown className="size-4" aria-hidden="true" />
-                    Sesuaikan Stok
+                    Ubah Jumlah Stok
                   </Button>
                   {isTitipan && (
                     <>
@@ -437,7 +435,7 @@ export function DetailProdukPage() {
                         onClick={() => setMovement('TERIMA')}
                       >
                         <PackagePlus className="size-4" aria-hidden="true" />
-                        Terima Titipan
+                        Terima Barang Titipan
                       </Button>
                       <Button
                         variant="secondary"
@@ -445,7 +443,7 @@ export function DetailProdukPage() {
                         onClick={() => setMovement('RETUR')}
                       >
                         <PackageMinus className="size-4" aria-hidden="true" />
-                        Retur ke Penitip
+                        Kembalikan ke Penitip
                       </Button>
                     </>
                   )}
@@ -455,13 +453,13 @@ export function DetailProdukPage() {
                     onClick={() => setNonaktifOpen(true)}
                   >
                     <PowerOff className="size-4" aria-hidden="true" />
-                    Nonaktifkan Produk
+                    Berhenti Jual
                   </Button>
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-2">
                 <p className="text-xs text-muted">
-                  Hapus permanen hanya untuk produk yang belum pernah dipakai di transaksi.
+                  Hapus hanya bisa untuk produk yang belum pernah dipakai di transaksi.
                 </p>
                 <button
                   type="button"
@@ -530,7 +528,7 @@ export function DetailProdukPage() {
               </span>
               <Badge
                 variant={nonaktif ? 'netral' : 'lunas'}
-                label={nonaktif ? 'Nonaktif' : 'Aktif'}
+                label={nonaktif ? 'Tidak dijual' : 'Dijual'}
               />
             </div>
           </div>
@@ -551,13 +549,13 @@ export function DetailProdukPage() {
           {/* Kartu Rincian Produk (pen): p16 gap10 + pemisah line-soft */}
           <div className="flex flex-col gap-2.5 rounded-[16px] border border-line-soft bg-surface p-4">
             <RincianRow
-              label={isTitipan ? 'Harga setor' : 'Harga modal'}
+              label={isTitipan ? 'Harga dari penitip' : 'Harga beli'}
               value={formatRupiah(p.hargaModal)}
             />
             <div className="h-px bg-line-soft" />
             <RincianRow label="Stok saat ini" value={p.stok} />
             <div className="h-px bg-line-soft" />
-            <RincianRow label="Stok minimum" value={p.stokMinimum} />
+            <RincianRow label="Batas stok menipis" value={p.stokMinimum} />
           </div>
 
           {actionMsg && (
@@ -583,8 +581,8 @@ export function DetailProdukPage() {
               <div className="flex items-start gap-2 rounded-[12px] bg-surface-muted px-3 py-2.5">
                 <Info className="mt-px size-4 shrink-0 text-muted" aria-hidden="true" />
                 <p className="text-xs text-muted">
-                  Produk ini sudah nonaktif. Aktifkan kembali lewat Edit Produk bila ingin dijual
-                  lagi.
+                  Produk ini tidak dijual. Buka Edit Produk lalu pilih status Dijual untuk
+                  menjualnya lagi.
                 </p>
               </div>
             ) : (
@@ -595,17 +593,17 @@ export function DetailProdukPage() {
                   onClick={() => setAdjustOpen(true)}
                 >
                   <ArrowUpDown className="size-4" aria-hidden="true" />
-                  Sesuaikan Stok
+                  Ubah Jumlah Stok
                 </Button>
                 {isTitipan && (
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="flex flex-col gap-2">
                     <Button
                       variant="secondary"
                       className="px-3 text-[13px]"
                       onClick={() => setMovement('TERIMA')}
                     >
                       <PackagePlus className="size-4" aria-hidden="true" />
-                      Terima Titipan
+                      Terima Barang Titipan
                     </Button>
                     <Button
                       variant="secondary"
@@ -613,7 +611,7 @@ export function DetailProdukPage() {
                       onClick={() => setMovement('RETUR')}
                     >
                       <PackageMinus className="size-4" aria-hidden="true" />
-                      Retur ke Penitip
+                      Kembalikan ke Penitip
                     </Button>
                   </div>
                 )}
@@ -623,7 +621,7 @@ export function DetailProdukPage() {
                   onClick={() => setNonaktifOpen(true)}
                 >
                   <PowerOff className="size-4" aria-hidden="true" />
-                  Nonaktifkan Produk
+                  Berhenti Jual
                 </Button>
               </>
             )}

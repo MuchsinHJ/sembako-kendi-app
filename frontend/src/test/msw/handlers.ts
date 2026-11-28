@@ -171,6 +171,7 @@ export const handlers = [
     const kategori = url.searchParams.get('kategori');
     const search = url.searchParams.get('search') ?? '';
     const consignorId = url.searchParams.get('consignorId');
+    const stok = url.searchParams.get('stok');
     const page = Number(url.searchParams.get('page') ?? '1');
     const limit = Number(url.searchParams.get('limit') ?? '20');
 
@@ -180,6 +181,7 @@ export const handlers = [
         (!tipe || p.tipe === tipe) &&
         (!kategori || p.kategori.toLowerCase() === kategori.toLowerCase()) &&
         (!consignorId || p.consignorId === consignorId) &&
+        (!stok || (stok === 'habis' ? p.stok === 0 : p.stok > 0)) &&
         (!search || p.nama.toLowerCase().includes(search.toLowerCase()))
     );
     return HttpResponse.json({ success: true, data: paginate(list, page, limit) });

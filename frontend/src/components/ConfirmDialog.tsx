@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, Info, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useDialogA11y } from './useDialogA11y';
+import { useKeyboardOverlayStyle } from '@/lib/useVirtualKeyboard';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -41,12 +42,13 @@ export function ConfirmDialog({
   const dialogRef = useDialogA11y<HTMLDivElement>(open, onClose);
   const titleId = useId();
   const descId = useId();
+  const overlayStyle = useKeyboardOverlayStyle();
   if (!open) return null;
 
   const Icon = tone === 'success' ? Check : TriangleAlert;
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-5">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-5" style={overlayStyle}>
       <div className="sheet-backdrop absolute inset-0 bg-primary/40" onClick={onClose} aria-hidden="true" />
       <div
         ref={dialogRef}
@@ -56,7 +58,7 @@ export function ConfirmDialog({
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cn(
-          'dialog-panel relative z-10 flex max-h-[calc(100dvh-40px)] w-full max-w-[350px] flex-col overflow-y-auto overscroll-contain',
+          'dialog-panel relative z-10 flex max-h-full w-full max-w-[350px] flex-col overflow-y-auto overscroll-contain',
           'rounded-[20px] bg-surface p-5 focus:outline-none',
           compact ? 'gap-3' : 'items-center gap-3.5'
         )}

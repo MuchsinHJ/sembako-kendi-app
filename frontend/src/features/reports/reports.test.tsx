@@ -23,7 +23,7 @@ describe('Laporan Penjualan', () => {
     vi.restoreAllMocks();
   });
 
-  it('menampilkan omzet, profit, transaksi, per tipe, tren & daftar transaksi', async () => {
+  it('menampilkan total penjualan, untung, transaksi, per jenis, tren & daftar transaksi', async () => {
     renderAt('/laporan/penjualan', '/laporan/penjualan', <LaporanPenjualanPage />);
 
     // Ringkasan
@@ -31,7 +31,10 @@ describe('Laporan Penjualan', () => {
     expect(omzet.length).toBeGreaterThanOrEqual(1);
 
     // Per tipe
-    expect(screen.getByText('Rincian per Tipe Produk')).toBeInTheDocument();
+    expect(screen.getByText('Rincian per Jenis Barang')).toBeInTheDocument();
+    // Tab antar laporan juga tampil di mobile.
+    expect(screen.getByRole('navigation', { name: 'Jenis laporan' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Titip Jual' })).toHaveAttribute('href', '/laporan/konsinyasi');
 
     // Tren produk terlaris
     expect(screen.getByText(/Produk Terlaris/)).toBeInTheDocument();
@@ -85,7 +88,7 @@ describe('Laporan Penjualan', () => {
     renderAt('/laporan/penjualan', '/laporan/penjualan', <LaporanPenjualanPage />);
     await screen.findAllByText('Rp111.000');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Ekspor Laporan' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Unduh Laporan' }));
     await userEvent.click(screen.getByRole('button', { name: /excel/i }));
 
     await waitFor(() => {
@@ -158,13 +161,13 @@ describe('Laporan Utang', () => {
     expect(screen.getByText('Rp21.000')).toBeInTheDocument();
     expect(screen.getByText(/Cicilan/)).toBeInTheDocument();
     expect(screen.getByText(/Rp15\.000 · sisa Rp21\.000/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Ekspor Laporan Utang' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Unduh Laporan Utang' }));
     expect(screen.getByRole('button', { name: /excel/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /pdf/i })).toBeInTheDocument();
   });
 });
 
-describe('Laporan Konsinyasi', () => {
+describe('Laporan Titip Jual', () => {
   it('menampilkan total & baris per penitip (termasuk nonaktif, saldo 0)', async () => {
     renderAt('/laporan/konsinyasi', '/laporan/konsinyasi', <LaporanKonsinyasiPage />);
 
@@ -174,13 +177,13 @@ describe('Laporan Konsinyasi', () => {
     expect(screen.getByText('Bu Rina')).toBeInTheDocument();
     expect(screen.getByText('Pak Joko')).toBeInTheDocument();
     expect(screen.getByText('Bu Sari')).toBeInTheDocument();
-    // Saldo akhir all-time
+    // Belum disetor (sejak awal)
     expect(screen.getAllByText('-Rp15.000').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Rp45.000').length).toBeGreaterThanOrEqual(1);
     // Tidak ada tombol ekspor
     expect(screen.queryByRole('button', { name: /excel/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /pdf/i })).not.toBeInTheDocument();
-    expect(screen.getAllByText(/all-time/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/sejak awal/i).length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -193,7 +196,7 @@ describe('Laporan md+', () => {
 
   it('penjualan: tab laporan, kartu metrik, tabel transaksi', async () => {
     renderAt('/laporan/penjualan', '/laporan/penjualan', <LaporanPenjualanPage />);
-    expect(await screen.findByText('Margin profit')).toBeInTheDocument();
+    expect(await screen.findByText('Persentase untung')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Jenis laporan' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Penjualan' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('columnheader', { name: 'Pembeli' })).toBeInTheDocument();
@@ -201,14 +204,14 @@ describe('Laporan md+', () => {
     expect(screen.getByText('Beras 5kg')).toBeInTheDocument();
   });
 
-  it('konsinyasi & utang memakai tabel per baris', async () => {
+  it('titip jual & utang memakai tabel per baris', async () => {
     renderAt('/laporan/konsinyasi', '/laporan/konsinyasi', <LaporanKonsinyasiPage />);
-    expect(await screen.findByRole('columnheader', { name: 'Saldo akhir' })).toBeInTheDocument();
+    expect(await screen.findByRole('columnheader', { name: 'Belum disetor' })).toBeInTheDocument();
   });
 
-  it('utang: ringkasan + tombol ekspor di header', async () => {
+  it('utang: ringkasan + tombol unduh di header', async () => {
     renderAt('/laporan/utang', '/laporan/utang', <LaporanUtangPage />);
     expect(await screen.findByText('Cicilan diterima')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ekspor' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Unduh' })).toBeEnabled();
   });
 });

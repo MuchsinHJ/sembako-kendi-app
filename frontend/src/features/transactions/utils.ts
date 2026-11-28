@@ -160,3 +160,14 @@ export function saranUangTunai(total: number): number[] {
   }
   return [...out].sort((a, b) => a - b).slice(0, 3);
 }
+
+/**
+ * Penanda transaksi dibatalkan (Riwayat kartu + panel detail, Beranda "Transaksi terbaru"):
+ * latar abu `cancelled` + garis tepi putus-putus, dipadukan ikon Ban, nominal dicoret, badge
+ * "Dibatalkan". Sengaja tanpa merah/oranye — warna itu dipakai untuk utang.
+ */
+export const KELAS_KARTU_BATAL = 'border-dashed border-muted/50 bg-cancelled';
+
+export function isDibatalkan(t: Pick<Transaction, 'statusTransaksi'>): boolean {
+  return t.statusTransaksi === 'DIBATALKAN';
+}

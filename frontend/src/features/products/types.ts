@@ -32,6 +32,7 @@ export interface ProductListResult {
 
 export type StatusFilter = 'SEMUA' | ProductStatus;
 export type TipeFilter = 'SEMUA' | ProductTipe;
+export type StokFilter = 'tersedia' | 'habis';
 
 export interface ProductFilters {
   search?: string;
@@ -41,6 +42,8 @@ export interface ProductFilters {
   kategori?: string;
   /** Filter titipan per penitip (backend `GET /products?consignorId=`). */
   consignorId?: string;
+  /** Bagian Katalog/POS: `tersedia` = stok > 0, `habis` = stok 0 (backend `GET /products?stok=`). */
+  stok?: StokFilter;
   /** Batas halaman (default backend 20; POS minta 100). */
   limit?: number;
 }

@@ -15,10 +15,9 @@ interface UsePagedQueryOptions<T> {
 }
 
 /**
- * Query satu halaman server (dipakai layout md+ dengan paginasi bernomor).
+ * Query satu halaman server (paginasi bernomor di semua ukuran layar).
  * - `keepPreviousData`: daftar lama tetap tampil saat pindah halaman (tanpa kedip skeleton).
  * - Halaman berikutnya di-prefetch supaya klik "Berikutnya" terasa instan.
- * Mobile tetap memakai infinite query "Muat lainnya" yang sudah ada.
  */
 export function usePagedQuery<T>({ queryKey, page, fetchPage, enabled = true }: UsePagedQueryOptions<T>) {
   const qc = useQueryClient();

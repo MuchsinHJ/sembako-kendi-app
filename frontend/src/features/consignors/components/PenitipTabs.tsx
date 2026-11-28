@@ -12,9 +12,9 @@ import { useConsignorPaymentsPage } from '../api';
 import { MovementHistory } from './MovementHistory';
 
 const TABS = [
-  { value: 'produk', label: 'Produk titipan' },
+  { value: 'produk', label: 'Barang titipan' },
   { value: 'setoran', label: 'Riwayat setoran' },
-  { value: 'pergerakan', label: 'Pergerakan' },
+  { value: 'pergerakan', label: 'Masuk & keluar' },
 ] as const;
 type Tab = (typeof TABS)[number]['value'];
 
@@ -25,10 +25,17 @@ function formatTanggal(iso: string) {
   return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso));
 }
 
-function ProdukTab({ consignorId }: { consignorId: string }) {
+/** Barang titipan satu penitip, berpaginasi server. Dipakai panel md+ dan sheet mobile. */
+export function ProdukTab({
+  consignorId,
+  pageSize = PRODUK_PER_HALAMAN,
+}: {
+  consignorId: string;
+  pageSize?: number;
+}) {
   const [page, setPage] = useState(1);
   const { data, isLoading, isError, refetch, isPlaceholderData } = useProductsPage(
-    { tipe: 'TITIPAN', consignorId, limit: PRODUK_PER_HALAMAN },
+    { tipe: 'TITIPAN', consignorId, limit: pageSize },
     page,
   );
   const list = data?.data ?? [];
@@ -43,7 +50,7 @@ function ProdukTab({ consignorId }: { consignorId: string }) {
       )}
       {isError && (
         <div className="flex items-center justify-between gap-3 rounded-[12px] bg-warning-soft px-3 py-2.5">
-          <p className="text-[12.5px] font-medium text-warning">Gagal memuat produk titipan.</p>
+          <p className="text-[12.5px] font-medium text-warning">Gagal memuat barang titipan.</p>
           <Button variant="secondary" className="h-10 px-4 text-xs" onClick={() => refetch()}>
             Coba lagi
           </Button>
@@ -51,7 +58,7 @@ function ProdukTab({ consignorId }: { consignorId: string }) {
       )}
       {!isLoading && !isError && list.length === 0 && (
         <p className="rounded-[12px] bg-surface-muted px-3 py-8 text-center text-[13px] text-muted">
-          Belum ada produk titipan untuk penitip ini.
+          Belum ada barang titipan dari penitip ini.
         </p>
       )}
       {list.length > 0 && (
@@ -80,7 +87,7 @@ function ProdukTab({ consignorId }: { consignorId: string }) {
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
                   {nonaktif ? (
-                    <Badge variant="netral" label="Nonaktif" dot={false} />
+                    <Badge variant="netral" label="Tidak dijual" dot={false} />
                   ) : (
                     <span className={cn('text-[13px] font-bold tabular-nums', menipis ? 'text-warning' : 'text-primary')}>
                       Stok {p.stok}
@@ -97,7 +104,7 @@ function ProdukTab({ consignorId }: { consignorId: string }) {
         page={page}
         totalPages={data?.pagination.totalPages ?? 1}
         total={data?.pagination.total ?? 0}
-        pageSize={PRODUK_PER_HALAMAN}
+        pageSize={pageSize}
         onPage={setPage}
         itemLabel="produk"
         busy={isPlaceholderData}
@@ -106,17 +113,24 @@ function ProdukTab({ consignorId }: { consignorId: string }) {
   );
 }
 
-function SetoranTab({ consignorId }: { consignorId: string }) {
+/** Riwayat setoran satu penitip, berpaginasi server. Dipakai panel md+ dan sheet mobile. */
+export function SetoranTab({
+  consignorId,
+  pageSize = SETORAN_PER_HALAMAN,
+}: {
+  consignorId: string;
+  pageSize?: number;
+}) {
   const [page, setPage] = useState(1);
   const { data, isLoading, isError, refetch, isPlaceholderData } = useConsignorPaymentsPage(
     consignorId,
     page,
-    SETORAN_PER_HALAMAN,
+    pageSize,
   );
   const list = data?.data ?? [];
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[12.5px] text-muted">Riwayat setoran hanya bisa ditambah — tidak dapat diedit atau dihapus.</p>
+      <p className="text-[12.5px] text-muted">Setoran yang sudah dicatat tidak bisa diubah atau dihapus.</p>
       {isLoading && (
         <div className="flex flex-col gap-2" aria-busy="true">
           {[0, 1, 2].map((i) => (
@@ -145,7 +159,7 @@ function SetoranTab({ consignorId }: { consignorId: string }) {
               </span>
               <span className="flex shrink-0 flex-col items-end gap-px">
                 <span className="text-[14px] font-bold tabular-nums text-primary">{formatRupiah(p.jumlahBayar)}</span>
-                <span className="text-xs tabular-nums text-muted">Sisa {formatRupiah(p.saldoSetelahBayar)}</span>
+                <span className="text-xs tabular-nums text-muted">Belum disetor {formatRupiah(p.saldoSetelahBayar)}</span>
               </span>
             </li>
           ))}
@@ -155,7 +169,7 @@ function SetoranTab({ consignorId }: { consignorId: string }) {
         page={page}
         totalPages={data?.pagination.totalPages ?? 1}
         total={data?.pagination.total ?? 0}
-        pageSize={SETORAN_PER_HALAMAN}
+        pageSize={pageSize}
         onPage={setPage}
         itemLabel="setoran"
         busy={isPlaceholderData}
@@ -179,10 +193,10 @@ export function PenitipTabs({ consignorId }: { consignorId: string }) {
         <MovementHistory scope={{ consignorId }} showProduct />
       ) : (
         <section
-          aria-label={tab === 'produk' ? 'Produk titipan' : 'Riwayat setoran'}
+          aria-label={tab === 'produk' ? 'Barang titipan' : 'Riwayat setoran'}
           className="flex flex-col gap-3 rounded-[20px] border border-line-soft bg-surface p-4"
         >
-          <h2 className="text-[15px] font-bold text-primary">{tab === 'produk' ? 'Produk titipan' : 'Riwayat setoran'}</h2>
+          <h2 className="text-[15px] font-bold text-primary">{tab === 'produk' ? 'Barang titipan' : 'Riwayat setoran'}</h2>
           {tab === 'produk' ? <ProdukTab consignorId={consignorId} /> : <SetoranTab consignorId={consignorId} />}
         </section>
       )}

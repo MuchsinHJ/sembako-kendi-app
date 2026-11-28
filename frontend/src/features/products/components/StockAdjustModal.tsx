@@ -14,8 +14,8 @@ type Arah = 'tambah' | 'kurangi';
 
 /** Alasan per arah (pen Grid Alasan: tambah vs kurangi). */
 const ALASAN: Record<Arah, readonly string[]> = {
-  tambah: ['Barang datang', 'Retur pembeli', 'Stok opname', 'Lainnya'],
-  kurangi: ['Barang rusak', 'Barang hilang', 'Stok opname', 'Lainnya'],
+  tambah: ['Barang datang', 'Dikembalikan pembeli', 'Hitung ulang stok', 'Lainnya'],
+  kurangi: ['Barang rusak', 'Barang hilang', 'Hitung ulang stok', 'Lainnya'],
 };
 
 interface StockAdjustModalProps {
@@ -73,7 +73,7 @@ export function StockAdjustModal({ open, onClose, product }: StockAdjustModalPro
         onSuccess: () => onClose(),
         onError: (err: unknown) =>
           setFormError(
-            err instanceof ApiError ? err.message : 'Gagal menyesuaikan stok. Coba lagi.',
+            err instanceof ApiError ? err.message : 'Gagal mengubah stok. Coba lagi.',
           ),
       },
     );
@@ -85,7 +85,7 @@ export function StockAdjustModal({ open, onClose, product }: StockAdjustModalPro
     <Modal
       open={open}
       onClose={onClose}
-      title="Sesuaikan Stok"
+      title="Ubah Jumlah Stok"
       subtitle={`${product.nama} · ${product.kategori}`}
       titleClassName="text-[19px] font-bold"
       footerDivider
@@ -119,7 +119,7 @@ export function StockAdjustModal({ open, onClose, product }: StockAdjustModalPro
                 melebihi ? 'text-danger' : 'text-primary-soft',
               )}
             >
-              {melebihi ? 'Tidak valid' : `${preview} unit`}
+              {melebihi ? 'Tidak bisa' : `${preview} unit`}
             </span>
           </div>
         </div>
@@ -127,7 +127,7 @@ export function StockAdjustModal({ open, onClose, product }: StockAdjustModalPro
         {/* Toggle Jenis (pen): pill 52 p4, segmen 44 pill — aktif primary, nonaktif muted */}
         <div className="flex flex-col gap-1.5">
           <span id={`${formId}-jenis`} className="text-[12.5px] font-semibold text-primary">
-            Jenis Penyesuaian
+            Tambah atau kurangi?
           </span>
           <div
             role="radiogroup"
@@ -160,7 +160,7 @@ export function StockAdjustModal({ open, onClose, product }: StockAdjustModalPro
         {/* Stepper Penyesuaian (pen): tombol 56 bulat, kotak jumlah 56 r14 22/700 */}
         <div className="flex flex-col gap-1.5">
           <label htmlFor={jumlahId} className="text-[12.5px] font-semibold text-primary">
-            Jumlah Penyesuaian
+            Jumlah
           </label>
           <div className="flex h-14 items-center gap-2.5">
             <button
@@ -178,7 +178,7 @@ export function StockAdjustModal({ open, onClose, product }: StockAdjustModalPro
             <input
               id={jumlahId}
               inputMode="numeric"
-              aria-label="Jumlah penyesuaian"
+              aria-label="Jumlah perubahan stok"
               aria-invalid={melebihi || !!errors.jumlah || undefined}
               value={jumlah}
               onChange={(e) =>
@@ -206,15 +206,15 @@ export function StockAdjustModal({ open, onClose, product }: StockAdjustModalPro
             <p className="text-[11.5px] font-medium text-danger">{errors.jumlah}</p>
           ) : melebihi ? (
             <p role="alert" className="text-[11.5px] font-medium text-danger">
-              Jumlah pengurangan melebihi stok saat ini. Stok tersisa {product.stok}.
+              Jumlah yang dikurangi lebih banyak dari stok. Stok sekarang {product.stok}.
             </p>
           ) : tambah ? (
             <p className="text-[11.5px] text-muted">
-              Stok akan menjadi {preview} unit setelah penyesuaian.
+              Stok menjadi {preview} unit setelah disimpan.
             </p>
           ) : (
             <p className="text-[11.5px] text-warning">
-              Maksimal {product.stok} unit. Stok tidak boleh negatif.
+              Paling banyak {product.stok} unit. Stok tidak bisa kurang dari 0.
             </p>
           )}
         </div>
@@ -222,7 +222,7 @@ export function StockAdjustModal({ open, onClose, product }: StockAdjustModalPro
         {/* Grid Alasan (pen): 2 kolom gap 8, item h48 r12 — terpilih success-soft + garis primary-soft */}
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-[12.5px] font-semibold text-primary">
-            Alasan Penyesuaian
+            Alasan
           </legend>
           <div className="grid grid-cols-2 gap-2">
             {ALASAN[arah].map((label) => {
@@ -266,7 +266,7 @@ export function StockAdjustModal({ open, onClose, product }: StockAdjustModalPro
             value={alasanLain}
             onChange={(e) => setAlasanLain(e.target.value)}
             error={errors.alasanLain}
-            hint="Alasan ini disimpan sebagai keterangan penyesuaian di riwayat stok."
+            hint="Alasan ini disimpan di riwayat stok."
           />
         )}
 

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserRoundPlus, Users } from 'lucide-react';
-import { useConsignors, useConsignorBalance, useConsignorsPage } from '../api';
+import { useConsignorBalance, useConsignorsPage } from '../api';
+import { usePageSize } from '@/lib/usePageSize';
 import { useDashboardSummary } from '@/features/dashboard/api';
 import { Pagination } from '@/components/Pagination';
 import { MQ } from '@/lib/breakpoints';
 import { useMediaQuery } from '@/lib/useMediaQuery';
-import { useProducts } from '@/features/products/api';
+import { useProductsPage } from '@/features/products/api';
 import { ConsignorFormModal } from './ConsignorFormModal';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -21,7 +22,7 @@ import type { ConsignorFilters, ConsignorStatus } from '../types';
 /** Filter Semua / Punya saldo (server `punyaSaldo`) / Aktif (server `status`). */
 const FILTER_OPTIONS = [
   { value: 'SEMUA', label: 'Semua' },
-  { value: 'PUNYA_SALDO', label: 'Punya saldo' },
+  { value: 'PUNYA_SALDO', label: 'Belum disetor' },
   { value: 'AKTIF', label: 'Aktif' },
 ] as const;
 
@@ -95,19 +96,19 @@ function ConsignorCard({
           </span>
           <Badge
             variant={nonaktif ? 'netral' : 'lunas'}
-            label={nonaktif ? 'Nonaktif' : 'Aktif'}
+            label={nonaktif ? 'Tidak aktif' : 'Aktif'}
             dot={false}
           />
         </div>
         <div className="flex w-full items-end justify-between gap-2 rounded-[12px] bg-surface-muted px-3 py-2.5">
           <span className="flex flex-col gap-px">
-            <span className="text-xs text-muted">Produk titipan aktif</span>
+            <span className="text-xs text-muted">Barang titipan dijual</span>
             <span className="text-[15px] font-bold tabular-nums text-primary">
               {activeProductCount}
             </span>
           </span>
           <span className="flex flex-col items-end gap-px">
-            <span className="text-xs text-muted">Saldo kewajiban</span>
+            <span className="text-xs text-muted">Belum disetor</span>
             <span
               className={cn(
                 'text-[15px] font-bold tabular-nums',
@@ -135,15 +136,15 @@ function ConsignorCard({
         </div>
         <Badge
           variant={status === 'NONAKTIF' ? 'netral' : 'lunas'}
-          label={status === 'NONAKTIF' ? 'Nonaktif' : 'Aktif'}
+          label={status === 'NONAKTIF' ? 'Tidak aktif' : 'Aktif'}
           dot={false}
         />
       </div>
       <div className="flex w-full items-center justify-between gap-2">
         <span className="text-[11.5px] text-muted">
           {activeProductCount > 0
-            ? `${activeProductCount} produk titipan aktif`
-            : 'Tidak ada produk aktif'}
+            ? `${activeProductCount} barang titipan dijual`
+            : 'Tidak ada barang yang dijual'}
         </span>
         <span
           className={cn(
@@ -157,8 +158,6 @@ function ConsignorCard({
     </button>
   );
 }
-
-const PAGE_SIZE = 12;
 
 /** Layar Daftar Penitip (pen q0uRhl). Tambahan: tombol tambah penitip di header (ikon pada mobile). */
 export function DaftarPenitipPage() {
@@ -174,28 +173,24 @@ export function DaftarPenitipPage() {
   }, [search]);
 
   const isMd = useMediaQuery(MQ.md);
+  const pageSize = usePageSize();
   const [page, setPage] = useState(1);
   const filters = { ...filterToParams(filter), ...(debounced ? { search: debounced } : {}) };
   useEffect(() => setPage(1), [filter, debounced]);
-  // Mobile: infinite "Muat lebih banyak"; md+: grid + paginasi bernomor (prefetch halaman berikutnya).
-  const infinite = useConsignors(filters, { enabled: !isMd });
-  const paged = useConsignorsPage(filters, page, PAGE_SIZE, { enabled: isMd });
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = infinite;
-  const isLoading = isMd ? paged.isLoading : infinite.isLoading;
-  const isError = isMd ? paged.isError : infinite.isError;
-  const refetch = isMd ? paged.refetch : infinite.refetch;
-  const consignors = isMd ? (paged.data?.data ?? []) : (data?.pages.flatMap((p) => p.data) ?? []);
-  const totalPenitip =
-    (isMd ? paged.data?.pagination.total : data?.pages[0]?.pagination.total) ?? consignors.length;
-  const loaded = isMd ? !!paged.data : !!data;
+  // Paginasi server bernomor di semua layar (prefetch halaman berikutnya).
+  const paged = useConsignorsPage(filters, page, pageSize);
+  const { isLoading, isError, refetch } = paged;
+  const consignors = paged.data?.data ?? [];
+  const totalPenitip = paged.data?.pagination.total ?? consignors.length;
+  const loaded = !!paged.data;
   const summary = useDashboardSummary();
 
-  // Produk titipan aktif → jumlah per penitip.
-  const { data: titipanData } = useProducts({ tipe: 'TITIPAN', status: 'AKTIF', limit: 100 });
-  const titipanProducts = useMemo(
-    () => titipanData?.pages.flatMap((p) => p.data) ?? [],
-    [titipanData?.pages],
+  // Barang titipan yang dijual → jumlah per penitip (satu halaman berisi maks. 100 produk).
+  const { data: titipanData } = useProductsPage(
+    { tipe: 'TITIPAN', status: 'AKTIF', limit: 100 },
+    1,
   );
+  const titipanProducts = useMemo(() => titipanData?.data ?? [], [titipanData]);
   const titipanCountByConsignor = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const p of titipanProducts)
@@ -204,7 +199,7 @@ export function DaftarPenitipPage() {
   }, [titipanProducts]);
 
   const subtitle = loaded
-    ? `${totalPenitip} penitip · ${titipanProducts.length} produk titipan aktif`
+    ? `${totalPenitip} penitip · ${titipanProducts.length} barang titipan dijual`
     : undefined;
   const mencari = !!debounced || filter !== 'SEMUA';
 
@@ -212,7 +207,7 @@ export function DaftarPenitipPage() {
     <div className="flex flex-col gap-3">
       <ScreenHeader
         onBack={() => navigate('/')}
-        eyebrow="KONSINYASI"
+        eyebrow="TITIP JUAL"
         title="Penitip"
         subtitle={subtitle}
         action={
@@ -240,7 +235,7 @@ export function DaftarPenitipPage() {
       {isMd && (
         <div className="grid grid-cols-3 gap-3">
           <div className="flex min-w-0 flex-col gap-0.5 rounded-[16px] bg-primary px-4 py-3">
-            <span className="text-xs font-medium text-accent-soft">Total kewajiban penitip</span>
+            <span className="text-xs font-medium text-accent-soft">Total belum disetor</span>
             <span className="truncate text-[22px] font-bold leading-tight tabular-nums text-bg">
               {summary.data ? formatRupiah(summary.data.totalKewajibanPenitip) : '–'}
             </span>
@@ -254,7 +249,7 @@ export function DaftarPenitipPage() {
             </span>
           </div>
           <div className="flex min-w-0 flex-col gap-0.5 rounded-[16px] border border-line-soft bg-surface px-4 py-3">
-            <span className="text-xs font-medium text-muted">Produk titipan aktif</span>
+            <span className="text-xs font-medium text-muted">Barang titipan dijual</span>
             <span className="text-[22px] font-bold leading-tight tabular-nums text-primary">
               {titipanData ? titipanProducts.length : '–'}
             </span>
@@ -341,7 +336,7 @@ export function DaftarPenitipPage() {
         <div
           className={cn(
             'flex flex-col gap-2.5 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3',
-            isMd && 'transition-opacity duration-150 ease-out',
+            'transition-opacity duration-150 ease-out',
             paged.isPlaceholderData && 'opacity-60',
           )}
         >
@@ -360,27 +355,16 @@ export function DaftarPenitipPage() {
         </div>
       )}
 
-      {isMd && !isLoading && !isError && consignors.length > 0 && (
+      {!isLoading && !isError && consignors.length > 0 && (
         <Pagination
           page={page}
           totalPages={paged.data?.pagination.totalPages ?? 1}
           total={totalPenitip}
-          pageSize={PAGE_SIZE}
+          pageSize={pageSize}
           onPage={setPage}
           itemLabel="penitip"
           busy={paged.isPlaceholderData}
         />
-      )}
-
-      {!isMd && hasNextPage && (
-        <Button
-          variant="secondary"
-          onClick={() => fetchNextPage()}
-          disabled={isFetchingNextPage}
-          className="self-center"
-        >
-          {isFetchingNextPage ? 'Memuat…' : 'Muat lebih banyak'}
-        </Button>
       )}
 
       <ConsignorFormModal open={formOpen} onClose={() => setFormOpen(false)} />

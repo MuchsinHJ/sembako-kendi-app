@@ -1,10 +1,11 @@
 /* eslint-disable testing-library/prefer-screen-queries -- query dibatasi scope dialog via within() */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../test/msw/server';
+import { produkFixtures, registerProduct, type FixtureProduct } from '../../test/msw/handlers';
 import { renderWithProviders } from '../../test/helpers';
 import { PosPage } from './components/PosPage';
 import { DebtsPage } from './components/DebtsPage';
@@ -85,6 +86,21 @@ describe('POS (Transaksi Baru)', () => {
     expect(screen.getByText('Pak Budi')).toBeInTheDocument();
   });
 
+  it('transaksi utang baru langsung masuk daftar Utang tanpa refresh (cache debts di-invalidate)', async () => {
+    const { queryClient } = renderAt('/transaksi', <PosPage />);
+    const spy = vi.spyOn(queryClient, 'invalidateQueries');
+    await tambahKeKeranjang('Beras 5kg');
+    await bukaKeranjang();
+    await userEvent.type(await screen.findByLabelText('Uang diterima'), '50000');
+    await userEvent.click(screen.getByRole('button', { name: 'Periksa Transaksi' }));
+    await userEvent.type(await screen.findByLabelText(/^Nama Pembeli/), 'Pak Heru');
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan Transaksi' }));
+    expect(await screen.findByText('Transaksi tersimpan')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(spy.mock.calls.some(([f]) => JSON.stringify(f?.queryKey) === '["debts"]')).toBe(true),
+    );
+  });
+
   it('jumlah di keranjang dibatasi stok produk', async () => {
     renderAt('/transaksi', <PosPage />);
     await tambahKeKeranjang('Beras 5kg');
@@ -94,6 +110,51 @@ describe('POS (Transaksi Baru)', () => {
     expect(screen.getByText('Rp75.000 × 12')).toBeInTheDocument();
     expect(tambah).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Kurangi Beras 5kg' })).toBeEnabled();
+  });
+
+  it('jumlah bisa diketik: dibatasi stok + pesan, kosong saat blur kembali ke nilai sebelumnya', async () => {
+    renderAt('/transaksi', <PosPage />);
+    await tambahKeKeranjang('Beras 5kg'); // stok 12
+    await bukaKeranjang();
+    const jumlah = await screen.findByRole('textbox', { name: 'Jumlah Beras 5kg' });
+    expect(jumlah).toHaveAttribute('inputmode', 'numeric');
+
+    await userEvent.clear(jumlah);
+    await userEvent.type(jumlah, '5');
+    expect(screen.getByText('Rp75.000 × 5')).toBeInTheDocument();
+
+    await userEvent.clear(jumlah);
+    await userEvent.type(jumlah, '99');
+    expect(jumlah).toHaveValue('12');
+    expect(screen.getByText('Stok hanya 12')).toBeInTheDocument();
+    expect(screen.getByText('Rp75.000 × 12')).toBeInTheDocument();
+
+    // Dikosongkan lalu keluar dari field → kembali ke jumlah terakhir (12), bukan 0.
+    await userEvent.clear(jumlah);
+    fireEvent.blur(jumlah);
+    expect(jumlah).toHaveValue('12');
+    expect(screen.getByText('Rp75.000 × 12')).toBeInTheDocument();
+    expect(screen.queryByText('Stok hanya 12')).not.toBeInTheDocument();
+
+    // 0 saat blur → minimal 1.
+    await userEvent.clear(jumlah);
+    await userEvent.type(jumlah, '0');
+    fireEvent.blur(jumlah);
+    expect(jumlah).toHaveValue('1');
+    expect(screen.getByText('Rp75.000 × 1')).toBeInTheDocument();
+  });
+
+  it('hanya produk aktif berstok yang tampil + catatan jumlah stok habis', async () => {
+    const [p1] = produkFixtures as [FixtureProduct];
+    registerProduct({ ...p1, id: 'p-telur', nama: 'Telur 1kg', stok: 0 });
+    renderAt('/transaksi', <PosPage />);
+    expect(await screen.findByRole('button', { name: 'Tambah Beras 5kg' })).toBeInTheDocument();
+    expect(screen.queryByText('Telur 1kg')).not.toBeInTheDocument();
+    // p3 (Minyak) tidak dijual → juga tidak tampil.
+    expect(screen.queryByText('Minyak Goreng 1L')).not.toBeInTheDocument();
+    expect(
+      await screen.findByText('1 produk stok habis tidak ditampilkan. Tambah stoknya di Katalog.'),
+    ).toBeInTheDocument();
   });
 });
 
@@ -129,7 +190,7 @@ describe('Riwayat Transaksi', () => {
     );
     renderAt('/riwayat', <RiwayatPage />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Ubah rentang tanggal' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Pilih tanggal' }));
     const dlg = within(await screen.findByRole('dialog'));
 
     fireEvent.change(await dlg.findByLabelText('Tanggal mulai'), {
@@ -148,7 +209,7 @@ describe('Riwayat Transaksi', () => {
     });
     // Empty state memakai rentang yang baru, bukan teks statis 30 hari.
     expect(
-      await screen.findByText(/Tidak ada transaksi pada rentang 1 Okt 2026 – 31 Okt 2026/),
+      await screen.findByText(/Tidak ada transaksi pada 1 Okt 2026 – 31 Okt 2026/),
     ).toBeInTheDocument();
   });
 
@@ -165,7 +226,36 @@ describe('Riwayat Transaksi', () => {
     expect(screen.queryByRole('button', { name: 'Batalkan Transaksi' })).not.toBeInTheDocument();
     // Tombol kembali menutup detail dan memunculkan daftar lagi.
     await userEvent.click(screen.getByRole('button', { name: 'Kembali' }));
-    expect(await screen.findByRole('button', { name: 'Ubah rentang tanggal' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument();
+  });
+
+  it('filter Dibatalkan memakai statusTransaksi; Lunas/Utang hanya transaksi aktif', async () => {
+    const queries: string[] = [];
+    const onRequest = ({ request }: { request: Request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/transactions')) queries.push(url.search);
+    };
+    server.events.on('request:start', onRequest);
+    renderAt('/riwayat', <RiwayatPage />);
+    await screen.findByText('Rp75.000');
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Dibatalkan' }));
+    await waitFor(() => expect(queries.some((q) => q.includes('statusTransaksi=DIBATALKAN'))).toBe(true));
+    await waitFor(() => expect(screen.queryByTestId('badge-lunas')).not.toBeInTheDocument());
+    expect(screen.getAllByTestId('badge-batal').length).toBeGreaterThan(0);
+    // Kartu dibatalkan: label aksesibel menyebut status, nominal dicoret.
+    expect(screen.getAllByRole('button', { name: /dibatalkan$/ }).length).toBeGreaterThan(0);
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Lunas' }));
+    await waitFor(() =>
+      expect(
+        queries.some(
+          (q) => q.includes('statusPembayaran=LUNAS') && q.includes('statusTransaksi=AKTIF'),
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() => expect(screen.queryByTestId('badge-batal')).not.toBeInTheDocument());
+    server.events.removeListener('request:start', onRequest);
   });
 
   it('transaksi 24 jam terakhir: batalkan dari detail → dialog konfirmasi → status Dibatalkan', async () => {
@@ -174,10 +264,10 @@ describe('Riwayat Transaksi', () => {
     await userEvent.click(screen.getByRole('button', { name: /Rp75\.000/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Batalkan Transaksi' }));
     const dlg = getDialog();
-    expect(dlg.getByText(/dikembalikan otomatis setelah pembatalan disimpan/)).toBeInTheDocument();
+    expect(dlg.getByText(/otomatis dikembalikan/)).toBeInTheDocument();
     await userEvent.click(dlg.getByRole('button', { name: 'Ya, Batalkan' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByTestId('badge-netral')).toHaveTextContent('Dibatalkan');
+    expect(await screen.findByTestId('badge-batal')).toHaveTextContent('Dibatalkan');
     expect(screen.getByText(/Transaksi dibatalkan/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Batalkan Transaksi' })).not.toBeInTheDocument();
   });
@@ -195,7 +285,7 @@ describe('Utang', () => {
   async function catat(nominal: string) {
     await userEvent.click(screen.getByRole('button', { name: 'Catat Pembayaran' }));
     const sheet = getDialog();
-    await userEvent.type(sheet.getByLabelText('Nominal cicilan'), nominal);
+    await userEvent.type(sheet.getByLabelText('Jumlah dibayar sekarang'), nominal);
     await userEvent.click(sheet.getByRole('button', { name: 'Lanjutkan' }));
     const konfirmasi = within(await screen.findByRole('dialog', { name: 'Catat pembayaran ini?' }));
     await userEvent.click(konfirmasi.getByRole('button', { name: 'Simpan Cicilan' }));
@@ -214,9 +304,9 @@ describe('Utang', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Catat Pembayaran' }));
     const sheet = getDialog();
-    await userEvent.type(sheet.getByLabelText('Nominal cicilan'), '40000');
+    await userEvent.type(sheet.getByLabelText('Jumlah dibayar sekarang'), '40000');
     expect(
-      sheet.getByText('Nominal cicilan melebihi sisa utang. Sisa utang transaksi ini Rp36.000.'),
+      sheet.getByText('Jumlah dibayar lebih besar dari sisa utang. Sisa utang transaksi ini Rp36.000.'),
     ).toBeInTheDocument();
     expect(sheet.getByText('Tidak bisa dihitung')).toBeInTheDocument();
     expect(sheet.getByRole('button', { name: 'Lanjutkan' })).toBeDisabled();
@@ -241,6 +331,18 @@ describe('Utang', () => {
     expect(
       await screen.findByText('Semua transaksi utang sudah lunas atau belum ada transaksi utang.'),
     ).toBeInTheDocument();
+  });
+
+  it('mobile: chip nominal cepat & Lunasi tampil dan mengisi jumlah', async () => {
+    await bukaDetailPakBudi();
+    await userEvent.click(screen.getByRole('button', { name: 'Catat Pembayaran' }));
+    const sheet = getDialog();
+    const chips = within(sheet.getByRole('group', { name: 'Nominal cepat' }));
+    expect(chips.getByRole('button', { name: 'Rp10.000' })).toBeInTheDocument();
+    await userEvent.click(chips.getByRole('button', { name: 'Lunasi Rp36.000' }));
+    expect(sheet.getByLabelText('Jumlah dibayar sekarang')).toHaveValue('36.000');
+    expect(sheet.getByRole('button', { name: 'Lanjutkan' })).toBeEnabled();
+    expect(sheet.getByText(/Cicilan artinya bayar sebagian/)).toBeInTheDocument();
   });
 
   it('riwayat cicilan kosong sebelum ada pembayaran', async () => {

@@ -21,6 +21,7 @@
   --color-warning-soft: #f3e1d2; /* latar peringatan */
   --color-success-soft: #d8e6c9; /* latar sukses */
   --color-danger: #a33b2b; /* aksi merusak */
+  --color-cancelled: #e2e4de; /* latar transaksi dibatalkan: abu netral, bukan merah/oranye (dipakai utang); teks muted tetap 4.5:1 */
 
   /* Canvas memakai Plus Jakarta Sans utk seluruh peran (01 §2) */
   --font-sans:

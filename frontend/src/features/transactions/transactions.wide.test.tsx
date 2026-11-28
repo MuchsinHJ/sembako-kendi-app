@@ -105,7 +105,7 @@ describe('Riwayat lg+ (master-detail)', () => {
     expect(await detail.findByText(/sudah melewati batas pembatalan 24 jam/i)).toBeInTheDocument();
     expect(detail.queryByRole('button', { name: 'Batalkan Transaksi' })).not.toBeInTheDocument();
     // Daftar tetap tampil (tidak berganti ke layar penuh).
-    expect(screen.getByRole('button', { name: 'Ubah rentang tanggal' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument();
   });
 });
 
@@ -119,7 +119,7 @@ describe('Utang lg+ (master-detail)', () => {
     await userEvent.click(detail.getByRole('button', { name: 'Catat Pembayaran' }));
     const sheet = within(screen.getByRole('dialog'));
     await userEvent.click(sheet.getByRole('button', { name: /^Lunasi/ }));
-    expect(sheet.getByLabelText('Nominal cicilan')).toHaveValue('36.000');
+    expect(sheet.getByLabelText('Jumlah dibayar sekarang')).toHaveValue('36.000');
     await userEvent.click(sheet.getByRole('button', { name: 'Lanjutkan' }));
     const konfirmasi = within(await screen.findByRole('dialog', { name: 'Catat pembayaran ini?' }));
     await userEvent.click(konfirmasi.getByRole('button', { name: 'Simpan Cicilan' }));

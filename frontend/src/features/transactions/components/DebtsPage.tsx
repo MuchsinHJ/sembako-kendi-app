@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Ban, Check, ChevronRight, Download, Info, Wallet } from 'lucide-react';
+import { usePageSize } from '@/lib/usePageSize';
 import {
-  useDebts,
   useDebtsPage,
   usePaymentHistory,
   useRecordPayment,
@@ -58,8 +58,7 @@ function PaymentSheet({
   const melebihi = nominal > sisa;
   const sesudah = Math.max(0, sisa - nominal);
   const bisaLanjut = nominal > 0 && !melebihi;
-  // md+ (ide .pen yT8Pl): chip nominal cepat — Lunasi + pecahan bulat di bawah sisa.
-  const isMd = useMediaQuery(MQ.md);
+  // Chip nominal cepat (ide .pen yT8Pl) di semua layar: pecahan bulat di bawah sisa + Lunasi.
   const chipNominal = [10_000, 20_000, 50_000, 100_000].filter((v) => v < sisa).slice(-3);
 
   function simpan() {
@@ -96,7 +95,7 @@ function PaymentSheet({
       >
         <ContextCard label="Sisa utang saat ini" value={formatRupiah(sisa)} />
         <AmountField
-          label="Nominal cicilan"
+          label="Jumlah dibayar sekarang"
           value={jumlah}
           onChange={setJumlah}
           invalid={melebihi}
@@ -104,10 +103,10 @@ function PaymentSheet({
           helper={
             melebihi
               ? undefined
-              : `Masukkan jumlah lebih dari Rp0 dan tidak melebihi ${formatRupiah(sisa)}.`
+              : `Cicilan artinya bayar sebagian; sisanya tetap tercatat sebagai utang. Isi lebih dari Rp0, paling banyak ${formatRupiah(sisa)}.`
           }
         />
-        {isMd && sisa > 0 && (
+        {sisa > 0 && (
           <div role="group" aria-label="Nominal cepat" className="-mt-1 flex flex-wrap gap-2">
             {[...chipNominal, sisa].map((v) => {
               const aktif = nominal === v;
@@ -132,7 +131,7 @@ function PaymentSheet({
         )}
         {melebihi && (
           <InlineError>
-            Nominal cicilan melebihi sisa utang. Sisa utang transaksi ini {formatRupiah(sisa)}.
+            Jumlah dibayar lebih besar dari sisa utang. Sisa utang transaksi ini {formatRupiah(sisa)}.
           </InlineError>
         )}
         <EstimateRow
@@ -148,7 +147,7 @@ function PaymentSheet({
         onClose={() => setKonfirmasi(false)}
         tone="success"
         title="Catat pembayaran ini?"
-        description="Periksa jumlahnya sebelum menyimpan. Pembayaran akan tercatat pada riwayat cicilan transaksi ini."
+        description="Periksa jumlahnya sebelum menyimpan. Pembayaran ini masuk ke riwayat cicilan transaksi."
         chip={
           <span className="w-full rounded-[10px] bg-surface-muted px-2.5 py-1.5 text-[11.5px] font-semibold text-primary-soft">
             {kodeTransaksi(transaction)} · {formatRupiah(nominal)}
@@ -184,7 +183,7 @@ function PaymentSheet({
           ))}
         </div>
         <p className="w-full rounded-[10px] bg-surface-muted px-2.5 py-2 text-[11.5px] text-muted">
-          Pembayaran cicilan tidak membuat transaksi penjualan baru dan tidak mengubah stok.
+          Cicilan tidak membuat transaksi baru dan tidak mengubah stok.
         </p>
       </ConfirmDialog>
     </>
@@ -331,7 +330,7 @@ function DebtDetail({
             <Info className="mt-px size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <p className="text-[11.5px] leading-normal text-muted">
               {bisaVoid
-                ? 'Uang muka belum dihitung sebagai cicilan. Transaksi ini belum punya cicilan dan masih di bawah 24 jam, jadi masih bisa dibatalkan.'
+                ? 'Transaksi ini belum punya cicilan dan umurnya belum 24 jam, jadi masih bisa dibatalkan. Uang yang dibayar saat belanja tidak dihitung sebagai cicilan.'
                 : alasanTidakBisa}
             </p>
           </div>
@@ -453,8 +452,6 @@ function PembayaranBerhasil({
 
 /* ─── Halaman ─────────────────────────────────────────────────────────────── */
 
-const PAGE_SIZE = 12;
-
 function DebtCard({ t, aktif, onOpen }: { t: Transaction; aktif: boolean; onOpen: () => void }) {
   return (
     <button
@@ -510,10 +507,14 @@ function SummaryTile({
         tone === 'warning' ? 'bg-warning-soft' : 'border border-line-soft bg-surface',
       )}
     >
-      <span className={cn('text-xs font-medium', tone === 'warning' ? 'text-warning' : 'text-muted')}>
+      <span
+        className={cn('text-xs font-medium', tone === 'warning' ? 'text-warning' : 'text-muted')}
+      >
         {label}
       </span>
-      <span className="truncate text-[24px] font-bold leading-tight tabular-nums text-primary">{value}</span>
+      <span className="truncate text-[24px] font-bold leading-tight tabular-nums text-primary">
+        {value}
+      </span>
       <span className="truncate text-xs text-muted">{hint}</span>
     </div>
   );
@@ -537,16 +538,13 @@ export function DebtsPage() {
   const [voidOpen, setVoidOpen] = useState(false);
   const [hasil, setHasil] = useState<HasilBayar | null>(null);
 
-  const infinite = useDebts({ enabled: !isMd });
-  const paged = useDebtsPage(page, PAGE_SIZE, { enabled: isMd });
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = infinite;
-  const debts = isMd ? (paged.data?.data ?? []) : (data?.pages.flatMap((p) => p.data) ?? []);
-  const isLoading = isMd ? paged.isLoading : infinite.isLoading;
-  const isError = isMd ? paged.isError : infinite.isError;
-  const refetch = isMd ? paged.refetch : infinite.refetch;
-  const loaded = isMd ? !!paged.data : !!data;
-  const jumlahUtang =
-    (isMd ? paged.data?.pagination.total : data?.pages[0]?.pagination.total) ?? debts.length;
+  const pageSize = usePageSize();
+  // Paginasi server bernomor di semua layar (mobile ringkas).
+  const paged = useDebtsPage(page, pageSize);
+  const debts = paged.data?.data ?? [];
+  const { isLoading, isError, refetch } = paged;
+  const loaded = !!paged.data;
+  const jumlahUtang = paged.data?.pagination.total ?? debts.length;
   const totalPages = paged.data?.pagination.totalPages ?? 1;
   const summary = useDashboardSummary();
   // Total utang aktif seluruh transaksi (dashboard), tidak hanya halaman yang termuat.
@@ -556,8 +554,8 @@ export function DebtsPage() {
 
   // Halaman kosong setelah pelunasan (mis. item terakhir di halaman 3) → mundur satu halaman.
   useEffect(() => {
-    if (isMd && paged.data && paged.data.data.length === 0 && page > 1) setPage((p) => p - 1);
-  }, [isMd, paged.data, page]);
+    if (paged.data && paged.data.data.length === 0 && page > 1) setPage((p) => p - 1);
+  }, [paged.data, page]);
 
   const urlId = searchParams.get('trx');
   const selectedId = urlId ?? (isLg ? (debts[0]?.id ?? null) : null);
@@ -609,8 +607,8 @@ export function DebtsPage() {
             <span className="font-semibold text-muted">{formatRupiah(selected.total)}</span>
           </span>
         }
-        description={`Stok ${selected.items.length} produk pada transaksi ini dikembalikan otomatis dan utangnya dihapus dari daftar.`}
-        note="Transaksi tetap tersimpan di riwayat dengan status Dibatalkan dan tidak dihitung dalam omzet maupun profit."
+        description={`Stok ${selected.items.length} produk di transaksi ini otomatis dikembalikan, dan utangnya hilang dari daftar.`}
+        note="Transaksi tetap ada di riwayat dengan status Dibatalkan, dan tidak dihitung dalam total penjualan maupun untung."
         actions={
           <>
             <Button variant="secondary" className="w-full" onClick={() => setVoidOpen(false)}>
@@ -645,7 +643,8 @@ export function DebtsPage() {
   );
 
   const bukanUtangAktif =
-    !!selected && (selected.statusPembayaran === 'LUNAS' || selected.statusTransaksi === 'DIBATALKAN');
+    !!selected &&
+    (selected.statusPembayaran === 'LUNAS' || selected.statusTransaksi === 'DIBATALKAN');
   const kartuBukanUtang = selected && (
     <Card variant="list" className="flex flex-col items-start gap-2 p-4">
       <p className="text-sm font-semibold text-primary">
@@ -721,7 +720,7 @@ export function DebtsPage() {
       )}
     >
       <Download className="size-4" aria-hidden="true" />
-      {isMd ? 'Laporan Utang' : 'Ekspor Laporan Utang'}
+      {isMd ? 'Laporan Utang' : 'Unduh Laporan Utang'}
     </button>
   );
 
@@ -765,7 +764,7 @@ export function DebtsPage() {
           <div
             className={cn(
               'flex flex-col gap-2.5 md:grid md:grid-cols-2 lg:flex',
-              isMd && 'transition-opacity duration-150 ease-out',
+              'transition-opacity duration-150 ease-out',
               paged.isPlaceholderData && 'opacity-60',
             )}
           >
@@ -779,42 +778,32 @@ export function DebtsPage() {
             ))}
           </div>
 
-          {!isMd && hasNextPage && (
-            <Button
-              variant="secondary"
-              onClick={() => fetchNextPage()}
-              disabled={isFetchingNextPage}
-              className="self-center"
-            >
-              {isFetchingNextPage ? 'Memuat…' : 'Muat lebih banyak'}
-            </Button>
-          )}
-          {isMd && (
-            <Pagination
-              className="pt-1"
-              page={page}
-              totalPages={totalPages}
-              total={jumlahUtang}
-              pageSize={PAGE_SIZE}
-              onPage={setPage}
-              itemLabel="utang"
-              busy={paged.isPlaceholderData}
-              compact={isLg && !isXl}
-            />
-          )}
+          <Pagination
+            className="pt-1"
+            page={page}
+            totalPages={totalPages}
+            total={jumlahUtang}
+            pageSize={pageSize}
+            onPage={setPage}
+            itemLabel="utang"
+            busy={paged.isPlaceholderData}
+            compact={isLg && !isXl}
+          />
           {!isMd && tombolEkspor}
         </>
       )}
     </>
   );
 
-  const { bisaVoid } = selected ? aturanVoidUtang(selected, paymentsQuery.data) : { bisaVoid: false };
+  const { bisaVoid } = selected
+    ? aturanVoidUtang(selected, paymentsQuery.data)
+    : { bisaVoid: false };
 
   return (
     <div className="flex flex-col gap-3 md:gap-4">
       <ScreenHeader
         eyebrow="UTANG"
-        title="Utang Pelanggan"
+        title="Utang Pembeli"
         info={
           loaded
             ? jumlahUtang > 0
@@ -836,11 +825,13 @@ export function DebtsPage() {
           <SummaryTile
             label="Transaksi belum lunas"
             value={loaded ? jumlahUtang : '–'}
-            hint="Menunggu pembayaran cicilan"
+            hint="Menunggu dibayar"
           />
           <SummaryTile
             label="Rata-rata sisa utang"
-            value={loaded && jumlahUtang > 0 ? formatRupiah(Math.round(totalSaldo / jumlahUtang)) : '–'}
+            value={
+              loaded && jumlahUtang > 0 ? formatRupiah(Math.round(totalSaldo / jumlahUtang)) : '–'
+            }
             hint="Per transaksi utang aktif"
           />
         </div>
@@ -911,7 +902,11 @@ export function DebtsPage() {
               ) : (
                 <div className="flex flex-col gap-3" aria-busy="true">
                   {[200, 120, 80].map((h, i) => (
-                    <div key={i} style={{ height: h }} className="animate-pulse rounded-[16px] bg-surface" />
+                    <div
+                      key={i}
+                      style={{ height: h }}
+                      className="animate-pulse rounded-[16px] bg-surface"
+                    />
                   ))}
                 </div>
               )}

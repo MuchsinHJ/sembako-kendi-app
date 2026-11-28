@@ -4,6 +4,8 @@ export default {
   testEnvironment: 'node',
   maxWorkers: 1, // Run tests sequentially to avoid database conflicts
   testTimeout: 30000, // 30 second timeout for API tests
+  // Arahkan Prisma ke database test (<nama>_test), bukan database dev.
+  setupFiles: ['<rootDir>/tests/setup/env.ts'],
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },

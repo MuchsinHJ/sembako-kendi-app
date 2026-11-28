@@ -104,7 +104,7 @@ const assertConsignorActive = async (consignorId: string): Promise<void> => {
 export const listProducts = async (
   query: ListProductsQuery,
 ): Promise<PaginatedResult<ProductWithConsignor>> => {
-  const { kategori, status, tipe, consignorId, search, page = 1, limit = 20 } = query;
+  const { kategori, status, tipe, consignorId, stok, search, page = 1, limit = 20 } = query;
 
   const where: Prisma.ProductWhereInput = {};
 
@@ -127,6 +127,13 @@ export const listProducts = async (
 
   if (consignorId) {
     where.consignorId = consignorId;
+  }
+
+  // Bagian Katalog/POS. Stok tidak pernah negatif (BR-04), jadi `habis` cukup stok = 0.
+  if (stok === 'tersedia') {
+    where.stok = { gt: 0 };
+  } else if (stok === 'habis') {
+    where.stok = 0;
   }
 
   if (search) {

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/http';
 import { usePagedQuery } from '@/lib/usePagedQuery';
 import { daftarKategori, type OpsiKategori } from './kategori';
@@ -8,7 +8,7 @@ import type {
   ProductFilters,
   ProductListResult,
   ProductPayload,
-  StatusFilter,
+  ProductStatus,
   TipeFilter,
   UpdateProductPayload,
 } from './types';
@@ -24,25 +24,17 @@ export function listProductsApi(
   if (params.tipe && params.tipe !== 'SEMUA') q.set('tipe', params.tipe);
   if (params.kategori) q.set('kategori', params.kategori);
   if (params.consignorId) q.set('consignorId', params.consignorId);
+  if (params.stok) q.set('stok', params.stok);
   q.set('page', String(params.page));
   q.set('limit', String(params.limit ?? 20));
   const qs = q.toString();
   return apiFetch<ProductListResult>(`/products${qs ? `?${qs}` : ''}`);
 }
 
-/** Query key konvensi §5.5: `['products', filters]` (filter deterministik). */
-export function useProducts(filters: ProductFilters, options?: { enabled?: boolean }) {
-  return useInfiniteQuery({
-    queryKey: ['products', filters],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => listProductsApi({ ...filters, page: pageParam }),
-    getNextPageParam: (last) =>
-      last.pagination.page < last.pagination.totalPages ? last.pagination.page + 1 : undefined,
-    enabled: options?.enabled ?? true,
-  });
-}
-
-/** Satu halaman produk (layout md+ dengan paginasi bernomor; halaman berikutnya di-prefetch). */
+/**
+ * Satu halaman produk (paginasi bernomor di semua ukuran layar; halaman berikutnya di-prefetch).
+ * Query key konvensi §5.5: `['products', 'paged', filters, page]`.
+ */
 export function useProductsPage(
   filters: ProductFilters,
   page: number,
@@ -60,7 +52,7 @@ export function useProductsPage(
  * Daftar kategori dasar tanpa terpengaruh oleh filter kategori aktif.
  * Mengambil sampel produk berdasarkan status & tipe agar filter kategori tetap lengkap saat dipilih.
  */
-export function useProductCategories(params?: { status?: StatusFilter; tipe?: TipeFilter }) {
+export function useProductCategories(params?: { status?: ProductStatus; tipe?: TipeFilter }) {
   return useQuery<OpsiKategori[]>({
     queryKey: ['product-categories', params?.status ?? 'SEMUA', params?.tipe ?? 'SEMUA'],
     queryFn: async () => {
@@ -92,12 +84,23 @@ export function createProductApi(input: ProductPayload): Promise<Product> {
   return apiFetch<Product>('/products', { method: 'POST', body: JSON.stringify(input) });
 }
 
+/**
+ * Tanpa invalidasi otomatis: form produk masih mengunggah/menghapus foto dan mengubah
+ * status setelah simpan. Form memanggil `invalidateProductQueries` setelah SEMUA langkah
+ * selesai, supaya cache tidak dimuat ulang dengan data tanpa foto baru.
+ */
 export function useCreateProduct() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: createProductApi,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['products'] }),
-  });
+  return useMutation({ mutationFn: createProductApi });
+}
+
+/** Muat ulang semua data turunan produk: daftar, detail, halaman, kategori, stok menipis. */
+export function invalidateProductQueries(qc: QueryClient) {
+  return Promise.all([
+    // Prefix ['products'] mencakup ['products', id] dan ['products', 'paged', …].
+    qc.invalidateQueries({ queryKey: ['products'] }),
+    qc.invalidateQueries({ queryKey: ['product-categories'] }),
+    qc.invalidateQueries({ queryKey: ['dashboard', 'summary'] }),
+  ]);
 }
 
 // ─── PUT /products/:id ────────────────────────────────────────────────────────
@@ -106,15 +109,9 @@ export function updateProductApi(id: string, input: UpdateProductPayload): Promi
   return apiFetch<Product>(`/products/${id}`, { method: 'PUT', body: JSON.stringify(input) });
 }
 
+/** Lihat `useCreateProduct`: invalidasi dilakukan form setelah foto & status selesai. */
 export function useUpdateProduct(id: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: UpdateProductPayload) => updateProductApi(id, input),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['products', id] });
-      qc.invalidateQueries({ queryKey: ['products'] });
-    },
-  });
+  return useMutation({ mutationFn: (input: UpdateProductPayload) => updateProductApi(id, input) });
 }
 
 // ─── DELETE /products/:id ─────────────────────────────────────────────────────

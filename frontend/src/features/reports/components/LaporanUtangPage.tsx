@@ -8,7 +8,8 @@ import { Pagination } from '@/components/Pagination';
 import { MQ } from '@/lib/breakpoints';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { cn } from '@/lib/cn';
-import { DataTable, ReportWideHeader, StatCard, Td, WideCard } from './wide';
+import { DataTable, ReportTabs, ReportWideHeader, StatCard, Td, WideCard } from './wide';
+import { usePageSize } from '@/lib/usePageSize';
 import type { DebtReport, ReportRange } from '../types';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -21,7 +22,6 @@ import {
   kodeTransaksi,
 } from '@/features/transactions/utils';
 
-const PER_HALAMAN = 10;
 const KOSONG: DebtReport['debts'] = [];
 
 /**
@@ -48,7 +48,8 @@ function UtangWide({
   onExport: () => void;
 }) {
   const debts = data?.debts ?? KOSONG;
-  const tabel = useClientPage(debts, PER_HALAMAN);
+  const pageSize = usePageSize();
+  const tabel = useClientPage(debts, pageSize);
   const totalDibayar = debts.reduce(
     (s, d) => s + d.payments.reduce((x, p) => x + Number(p.jumlahBayar), 0),
     0,
@@ -58,7 +59,7 @@ function UtangWide({
     <div className="flex flex-col gap-4">
       <ReportWideHeader
         title="Laporan Utang"
-        subtitle="Utang pelanggan, cicilan, dan sisa saldo per periode"
+        subtitle="Utang pembeli, cicilan, dan sisa utang pada tanggal yang dipilih"
         range={range}
         onRange={setRange}
         defaultRange={defaultRange}
@@ -85,14 +86,14 @@ function UtangWide({
           <div className="grid grid-cols-3 gap-3">
             <StatCard
               tone="warning"
-              label="Total saldo utang periode"
+              label="Total sisa utang"
               value={formatRupiah(data.totalSaldoUtang)}
               hint={`${data.debtCount} transaksi utang`}
             />
             <StatCard
               label="Cicilan diterima"
               value={formatRupiah(totalDibayar)}
-              hint="Dari transaksi utang periode ini"
+              hint="Dari transaksi utang pada tanggal ini"
             />
             <StatCard
               label="Sudah lunas"
@@ -108,7 +109,7 @@ function UtangWide({
                 </div>
                 <p className="text-lg font-bold text-primary">Tidak ada utang</p>
                 <p className="max-w-[280px] text-[13px] text-muted">
-                  Tidak ada transaksi utang pada periode ini.
+                  Tidak ada transaksi utang pada tanggal ini.
                 </p>
               </div>
             ) : (
@@ -173,7 +174,7 @@ function UtangWide({
                   page={tabel.page}
                   totalPages={tabel.totalPages}
                   total={debts.length}
-                  pageSize={PER_HALAMAN}
+                  pageSize={pageSize}
                   onPage={tabel.setPage}
                   itemLabel="utang"
                 />
@@ -197,6 +198,8 @@ export function LaporanUtangPage() {
   const [exportOpen, setExportOpen] = useState(false);
   const { data, isLoading, isError, refetch } = useDebtReport(range);
   const isMd = useMediaQuery(MQ.md);
+  const pageSize = usePageSize();
+  const daftar = useClientPage(data?.debts ?? KOSONG, pageSize);
   if (isMd) {
     return (
       <>
@@ -213,7 +216,7 @@ export function LaporanUtangPage() {
         <ExportSheet
           open={exportOpen}
           onClose={() => setExportOpen(false)}
-          title="Ekspor Laporan Utang"
+          title="Unduh Laporan Utang"
           range={range}
           filePrefix="laporan-utang"
           onExport={(format) => exportReportApi('debts', { ...range, format })}
@@ -227,8 +230,9 @@ export function LaporanUtangPage() {
       <ScreenHeader
         onBack={() => (window.history.length > 1 ? navigate(-1) : navigate('/utang'))}
         title="Laporan Utang"
-        subtitle="Utang pelanggan per periode"
+        subtitle="Utang pembeli pada tanggal yang dipilih"
       />
+      <ReportTabs compact />
 
       <PeriodFilter range={range} onChange={setRange} defaultRange={defaultRange} />
 
@@ -254,13 +258,13 @@ export function LaporanUtangPage() {
         <>
           {/* Kartu ringkasan (pola pen Kartu Ringkasan Utang) */}
           <div className="flex flex-col gap-[3px] rounded-[16px] bg-surface p-4">
-            <span className="text-xs text-muted">Total saldo utang periode</span>
+            <span className="text-xs text-muted">Total sisa utang</span>
             <span className="text-[26px] font-bold leading-tight tabular-nums text-primary">
               {formatRupiah(data.totalSaldoUtang)}
             </span>
             <span className="text-[11.5px] text-muted">
               <span className="font-semibold text-primary-soft">{data.debtCount}</span> transaksi
-              utang pada periode ini
+              utang pada tanggal ini
             </span>
           </div>
 
@@ -271,12 +275,12 @@ export function LaporanUtangPage() {
               </div>
               <p className="text-lg font-bold text-primary">Tidak ada utang</p>
               <p className="max-w-[280px] text-[13px] text-muted">
-                Tidak ada transaksi utang pada periode ini.
+                Tidak ada transaksi utang pada tanggal ini.
               </p>
             </div>
           ) : (
             <div className="flex flex-col gap-2.5">
-              {data.debts.map((d) => (
+              {daftar.rows.map((d) => (
                 <div
                   key={d.id}
                   className="flex flex-col gap-2 rounded-[14px] border border-line-soft bg-surface p-3"
@@ -320,6 +324,15 @@ export function LaporanUtangPage() {
                   )}
                 </div>
               ))}
+              <Pagination
+                className="pt-1"
+                page={daftar.page}
+                totalPages={daftar.totalPages}
+                total={data.debts.length}
+                pageSize={pageSize}
+                onPage={daftar.setPage}
+                itemLabel="utang"
+              />
             </div>
           )}
 
@@ -329,7 +342,7 @@ export function LaporanUtangPage() {
             onClick={() => setExportOpen(true)}
           >
             <Download className="size-4" aria-hidden="true" />
-            Ekspor Laporan Utang
+            Unduh Laporan Utang
           </Button>
         </>
       )}
@@ -337,7 +350,7 @@ export function LaporanUtangPage() {
       <ExportSheet
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        title="Ekspor Laporan Utang"
+        title="Unduh Laporan Utang"
         range={range}
         filePrefix="laporan-utang"
         onExport={(format) => exportReportApi('debts', { ...range, format })}

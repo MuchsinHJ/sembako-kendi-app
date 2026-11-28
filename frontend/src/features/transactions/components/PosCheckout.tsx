@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { useKeyboardBottomStyle, useVirtualKeyboard } from '@/lib/useVirtualKeyboard';
 import {
   ArrowLeft,
   ArrowRight,
@@ -46,8 +47,18 @@ function FooterCheckout({
   catatan: string;
   children: ReactNode;
 }) {
+  // Keyboard virtual terbuka (mengetik uang diterima/nama/jumlah): footer naik tepat di atas
+  // keyboard (seperti tombol Simpan di form produk), tetap terlihat; isi di atasnya bergulir.
+  const keyboard = useVirtualKeyboard();
+  const bottomStyle = useKeyboardBottomStyle();
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line-soft bg-surface px-5 pb-[max(14px,env(safe-area-inset-bottom))] pt-2.5 md:hidden">
+    <div
+      style={bottomStyle}
+      className={cn(
+        'fixed inset-x-0 bottom-0 z-30 border-t border-line-soft bg-surface px-5 pt-2.5 md:hidden',
+        keyboard.open ? 'pb-2.5' : 'pb-[max(14px,env(safe-area-inset-bottom))]',
+      )}
+    >
       <div className="mx-auto flex w-full max-w-[430px] flex-col gap-2">
         <TotalRow total={total} catatan={catatan} />
         {children}
@@ -231,7 +242,7 @@ export function KeranjangStep({
           ? kosong
             ? 'Belum ada produk dipilih'
             : ringkasItem(cart)
-          : 'Periksa item dan masukkan uang diterima'
+          : 'Periksa barang lalu isi uang yang diterima'
       }
       onBack={onBack}
       step={1}
@@ -369,10 +380,62 @@ export function KeranjangStep({
   );
 }
 
+/**
+ * Angka jumlah yang bisa diketik (di antara tombol − / +). Aturan: 1 ≤ jumlah ≤ stok.
+ * - Ketik melebihi stok → dibatasi ke stok + pesan "Stok hanya N".
+ * - Kosong / 0 saat keluar dari field → kembali ke jumlah sebelumnya / minimal 1.
+ */
+function QtyInput({
+  item: i,
+  onQty,
+  onMelebihi,
+}: {
+  item: CartItem;
+  onQty: KeranjangStepProps['onQty'];
+  onMelebihi: (melebihi: boolean) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const stok = i.product.stok;
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      enterKeyHint="done"
+      autoComplete="off"
+      aria-label={`Jumlah ${i.product.nama}`}
+      value={draft ?? String(i.qty)}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        const digits = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+        if (digits === '' || Number(digits) === 0) {
+          setDraft(digits);
+          onMelebihi(false);
+          return;
+        }
+        const n = Number(digits);
+        const capped = Math.min(n, stok);
+        onMelebihi(n > stok);
+        setDraft(String(capped));
+        if (capped !== i.qty) onQty(i.product, capped);
+      }}
+      onBlur={() => {
+        if (draft === '0') onQty(i.product, 1);
+        setDraft(null);
+        onMelebihi(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+      className="h-11 w-12 rounded-[10px] bg-transparent text-center text-[15px] font-bold tabular-nums text-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-accent/40"
+    />
+  );
+}
+
 function CartItemCard({ item: i, onQty }: { item: CartItem; onQty: KeranjangStepProps['onQty'] }) {
   const subtotal = Number(i.product.hargaJual) * i.qty;
   const bisaKurang = i.qty > 1;
   const bisaTambah = i.qty < i.product.stok;
+  const [melebihi, setMelebihi] = useState(false);
   return (
     <div className="flex flex-col gap-2 rounded-[16px] border border-line-soft bg-surface p-3">
       <div className="flex items-center justify-between gap-2">
@@ -398,12 +461,7 @@ function CartItemCard({ item: i, onQty }: { item: CartItem; onQty: KeranjangStep
           >
             <Minus className="size-4" aria-hidden="true" />
           </button>
-          <span
-            className="w-10 text-center text-[15px] font-bold tabular-nums text-primary"
-            aria-live="polite"
-          >
-            {i.qty}
-          </span>
+          <QtyInput item={i} onQty={onQty} onMelebihi={setMelebihi} />
           <button
             type="button"
             aria-label={`Tambah ${i.product.nama}`}
@@ -424,10 +482,16 @@ function CartItemCard({ item: i, onQty }: { item: CartItem; onQty: KeranjangStep
           Hapus
         </button>
       </div>
-      {!bisaTambah && (
-        <p className="text-[11.5px] text-warning">
-          Jumlah sudah sama dengan stok tersedia ({i.product.stok}).
+      {melebihi ? (
+        <p role="alert" className="text-[11.5px] font-medium text-warning">
+          Stok hanya {i.product.stok}
         </p>
+      ) : (
+        !bisaTambah && (
+          <p className="text-[11.5px] text-warning">
+            Jumlah sudah sama dengan stok yang ada ({i.product.stok}).
+          </p>
+        )
       )}
     </div>
   );

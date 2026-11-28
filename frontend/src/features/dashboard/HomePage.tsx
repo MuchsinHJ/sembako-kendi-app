@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { ChartColumn, ChevronRight, LogOut, TriangleAlert } from 'lucide-react';
+import { ChevronRight, LogOut, TriangleAlert } from 'lucide-react';
+import { LAPORAN_LINKS } from './laporanLinks';
 import { useDashboardSummary } from './api';
 import { useLogout } from '@/features/auth/api';
 import { useAuth } from '@/features/auth/useAuth';
-import { useDebts } from '@/features/transactions/api';
+import { useDebtsPage } from '@/features/transactions/api';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { MQ } from '@/lib/breakpoints';
 import { HomeWide } from './HomeWide';
@@ -29,8 +30,9 @@ export function HomePage() {
   const { setAuthenticated } = useAuth();
   const logout = useLogout(() => setAuthenticated(null));
   const { data, isLoading, isError, refetch } = useDashboardSummary();
-  const debts = useDebts();
-  const jumlahUtang = debts.data?.pages[0]?.pagination.total;
+  // Cukup jumlah total utang aktif → satu baris (limit 1).
+  const debts = useDebtsPage(1, 1);
+  const jumlahUtang = debts.data?.pagination.total;
   const isMd = useMediaQuery(MQ.md);
   const now = new Date();
 
@@ -99,7 +101,7 @@ export function HomePage() {
         <>
           {/* Kartu Omzet (pen): primary r20 p[14,18] gap 4 */}
           <div className="flex flex-col gap-1 rounded-[20px] bg-primary px-[18px] py-3.5">
-            <span className="text-xs font-medium text-accent-soft">Omzet Hari Ini</span>
+            <span className="text-xs font-medium text-accent-soft">Total Penjualan Hari Ini</span>
             <div className="flex items-end justify-between gap-2">
               <span className="text-[28px] font-bold leading-none tabular-nums text-bg">
                 {formatRupiah(data.hariIni.omzet)}
@@ -113,11 +115,11 @@ export function HomePage() {
           {/* Baris Metrik (pen): gap 12, kartu p14 gap 3 r16 */}
           <div className="flex gap-3">
             <div className="flex min-w-0 flex-1 flex-col gap-[3px] rounded-[16px] bg-surface p-3.5">
-              <span className="text-[12.5px] font-medium text-muted">Estimasi Profit</span>
+              <span className="text-[12.5px] font-medium text-muted">Perkiraan Untung</span>
               <span className="truncate text-[20px] font-bold leading-tight tabular-nums text-primary">
                 {formatRupiah(data.hariIni.profit)}
               </span>
-              <span className="text-xs text-muted">Setelah harga modal</span>
+              <span className="text-xs text-muted">Penjualan dikurangi harga beli</span>
             </div>
             <Link
               to="/laporan/utang"
@@ -144,14 +146,14 @@ export function HomePage() {
           >
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="text-[12.5px] font-medium text-primary-soft">
-                Penitip &amp; Kewajiban
+                Uang untuk Penitip
               </span>
               <span className="truncate text-[20px] font-bold leading-tight tabular-nums text-primary">
                 {formatRupiah(data.totalKewajibanPenitip)}
               </span>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-0.5">
-              <span className="text-[11.5px] text-muted">Lihat saldo dan barang titipan</span>
+              <span className="text-[11.5px] text-muted">Belum disetor & barang titipan</span>
               <ChevronRight className="size-4 text-muted" aria-hidden="true" />
             </div>
           </Link>
@@ -195,23 +197,25 @@ export function HomePage() {
         </>
       )}
 
-      {/* Kartu Laporan (pen): surface r18 p16 gap 12, ikon 44 r14 */}
-      <Link
-        to="/laporan/penjualan"
-        className="press-scale flex items-center gap-3 rounded-[18px] bg-surface p-4 transition-colors duration-150 ease-out hover:bg-surface-muted"
-      >
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-surface-muted">
-          <ChartColumn className="size-[22px] text-primary" aria-hidden="true" />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-          <span className="text-[17px] font-bold text-primary">Laporan</span>
-          <span className="text-xs text-muted">
-            Lihat omzet, profit, tren penjualan, produk terlaris, dan laporan konsinyasi per
-            periode.
-          </span>
-        </div>
-        <ChevronRight className="size-[18px] shrink-0 text-muted" aria-hidden="true" />
-      </Link>
+      {/* Kartu Laporan (pen): surface r18 p16 gap 12, ikon 44 r14 — satu kartu per laporan */}
+      <nav aria-label="Laporan" className="flex flex-col gap-2.5">
+        {LAPORAN_LINKS.map((l) => (
+          <Link
+            key={l.to}
+            to={l.to}
+            className="press-scale flex items-center gap-3 rounded-[18px] bg-surface p-4 transition-colors duration-150 ease-out hover:bg-surface-muted"
+          >
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-surface-muted">
+              <l.icon className="size-[22px] text-primary" aria-hidden="true" />
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+              <span className="text-[15px] font-bold text-primary">{l.title}</span>
+              <span className="text-xs text-muted">{l.desc}</span>
+            </div>
+            <ChevronRight className="size-[18px] shrink-0 text-muted" aria-hidden="true" />
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

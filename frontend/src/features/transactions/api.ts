@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/http';
 import { usePagedQuery } from '@/lib/usePagedQuery';
 import type { PagedResult, Payment, Transaction, TransactionFilters } from './types';
@@ -25,19 +25,7 @@ export function listTransactionsApi(
   return apiFetch<PagedResult<Transaction>>(`/transactions?${q.toString()}`);
 }
 
-/** Query key konvensi §5.5: `['transactions', filters]`. */
-export function useTransactions(filters: TransactionFilters, options?: { enabled?: boolean }) {
-  return useInfiniteQuery({
-    queryKey: ['transactions', filters],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => listTransactionsApi({ ...filters, page: pageParam }),
-    getNextPageParam: (last) =>
-      last.pagination.page < last.pagination.totalPages ? last.pagination.page + 1 : undefined,
-    enabled: options?.enabled ?? true,
-  });
-}
-
-/** Satu halaman transaksi (md+, paginasi bernomor + prefetch halaman berikutnya). */
+/** Satu halaman transaksi (paginasi bernomor di semua layar + prefetch halaman berikutnya). */
 export function useTransactionsPage(
   filters: TransactionFilters,
   page: number,
@@ -78,9 +66,11 @@ export function useCreateTransaction() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['dashboard', 'summary'] });
       qc.invalidateQueries({ queryKey: ['transactions'] });
+      // Transaksi utang baru harus langsung muncul di daftar Utang & jumlah di Beranda.
+      qc.invalidateQueries({ queryKey: ['debts'] });
       qc.invalidateQueries({ queryKey: ['products'] });
       qc.invalidateQueries({ queryKey: ['consignors'] });
-      // Omzet, profit, tren, utang & konsinyasi berubah setelah transaksi dibuat/dibatalkan.
+      // Total penjualan, untung, tren, utang & titip jual berubah setelah transaksi dibuat/dibatalkan.
       qc.invalidateQueries({ queryKey: ['reports'] });
     },
   });
@@ -120,18 +110,7 @@ export function listDebtsApi(params: {
   return apiFetch<PagedResult<Transaction>>(`/debts?${q.toString()}`);
 }
 
-export function useDebts(options?: { enabled?: boolean }) {
-  return useInfiniteQuery({
-    queryKey: ['debts'],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => listDebtsApi({ page: pageParam }),
-    getNextPageParam: (last) =>
-      last.pagination.page < last.pagination.totalPages ? last.pagination.page + 1 : undefined,
-    enabled: options?.enabled ?? true,
-  });
-}
-
-/** Satu halaman utang aktif (md+). */
+/** Satu halaman utang aktif (paginasi bernomor di semua layar). */
 export function useDebtsPage(page: number, limit: number, options?: { enabled?: boolean }) {
   return usePagedQuery({
     queryKey: ['debts', 'paged', limit],

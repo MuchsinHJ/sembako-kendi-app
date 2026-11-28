@@ -205,11 +205,15 @@ describe('Product API (FR-06–FR-15, AC-01–AC-03)', () => {
       expect(deleteRes.body.error.message).toContain('riwayat transaksi');
 
       // Cleanup manual - delete in correct FK order
-      const txToDelete = await prisma.transaction.findMany({ where: { dibuatOlehId: testUserId } });
-      for (const tx of txToDelete) {
-        await prisma.detailTransaction.deleteMany({ where: { transactionId: tx.id } });
-      }
-      await prisma.transaction.deleteMany({ where: { dibuatOlehId: testUserId } });
+      // Hanya transaksi yang dibuat test ini (memuat prodId), bukan seluruh transaksi user.
+      const ownIds = (
+        await prisma.transaction.findMany({
+          where: { items: { some: { productId: prodId } } },
+          select: { id: true },
+        })
+      ).map((t) => t.id);
+      await prisma.detailTransaction.deleteMany({ where: { transactionId: { in: ownIds } } });
+      await prisma.transaction.deleteMany({ where: { id: { in: ownIds } } });
       await prisma.product.delete({ where: { id: prodId } });
     });
   });
@@ -339,6 +343,67 @@ describe('Product API (FR-06–FR-15, AC-01–AC-03)', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+  });
+
+  describe('GET /products?stok= (bagian Katalog: siap dijual / stok habis)', () => {
+    const kategori = `Test Stok ${Date.now()}`;
+    const ids: string[] = [];
+
+    beforeAll(async () => {
+      for (const [nama, stok] of [
+        ['Produk Berstok', 5],
+        ['Produk Habis', 0],
+      ] as const) {
+        const res = await request(app)
+          .post('/api/v1/products')
+          .set('Authorization', `Bearer ${authToken}`)
+          .send({ nama, kategori, hargaJual: '10000', hargaModal: '5000', stok, stokMinimum: 1 });
+        ids.push(res.body.data.id);
+      }
+    });
+
+    afterAll(async () => {
+      await prisma.product.deleteMany({ where: { id: { in: ids } } });
+    });
+
+    it('stok=tersedia hanya mengembalikan produk dengan stok > 0', async () => {
+      const res = await request(app)
+        .get('/api/v1/products')
+        .query({ kategori, stok: 'tersedia' })
+        .set('Authorization', `Bearer ${authToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.data.map((p: { nama: string }) => p.nama)).toEqual(['Produk Berstok']);
+      expect(res.body.data.pagination.total).toBe(1);
+    });
+
+    it('stok=habis hanya mengembalikan produk dengan stok 0', async () => {
+      const res = await request(app)
+        .get('/api/v1/products')
+        .query({ kategori, stok: 'habis', status: 'AKTIF' })
+        .set('Authorization', `Bearer ${authToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.data.map((p: { nama: string }) => p.nama)).toEqual(['Produk Habis']);
+    });
+
+    it('tanpa stok mengembalikan keduanya', async () => {
+      const res = await request(app)
+        .get('/api/v1/products')
+        .query({ kategori })
+        .set('Authorization', `Bearer ${authToken}`);
+
+      expect(res.body.data.pagination.total).toBe(2);
+    });
+
+    it('nilai stok tidak dikenal ditolak 400', async () => {
+      const res = await request(app)
+        .get('/api/v1/products')
+        .query({ stok: 'kosong' })
+        .set('Authorization', `Bearer ${authToken}`);
+
+      expect(res.status).toBe(400);
     });
   });
 

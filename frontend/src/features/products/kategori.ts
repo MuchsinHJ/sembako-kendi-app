@@ -58,7 +58,7 @@ export function labelKategoriTipe(product: {
       ? product.consignor?.nama
         ? `Titipan ${product.consignor.nama}`
         : 'Titipan'
-      : 'Milik Sendiri';
+      : 'Barang toko';
   return `${product.kategori} · ${tipe}`;
 }
 

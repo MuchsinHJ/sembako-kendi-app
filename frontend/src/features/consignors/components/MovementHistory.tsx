@@ -12,7 +12,7 @@ const PER_HALAMAN = 8;
 const FILTER: Array<{ value: MovementFilter; label: string }> = [
   { value: 'SEMUA', label: 'Semua' },
   { value: 'TERIMA', label: 'Terima' },
-  { value: 'RETUR', label: 'Retur' },
+  { value: 'RETUR', label: 'Kembalikan' },
 ];
 
 /**
@@ -38,15 +38,15 @@ export function MovementHistory({
 
   return (
     <section
-      aria-label="Riwayat pergerakan titipan"
+      aria-label="Riwayat barang titipan masuk dan keluar"
       className={cn('flex min-w-0 flex-col gap-3 rounded-[20px] border border-line-soft bg-surface p-4', className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-[15px] font-bold text-primary">
           <History className="size-[18px] text-primary-soft" strokeWidth={2.25} aria-hidden="true" />
-          Riwayat pergerakan titipan
+          Barang titipan masuk &amp; keluar
         </h2>
-        <div role="group" aria-label="Filter pergerakan" className="flex gap-1.5">
+        <div role="group" aria-label="Filter barang masuk dan keluar" className="flex gap-1.5">
           {FILTER.map((f) => (
             <ChipFilter
               key={f.value}
@@ -71,7 +71,7 @@ export function MovementHistory({
       )}
       {isError && (
         <div className="flex items-center justify-between gap-3 rounded-[12px] bg-warning-soft px-3 py-2.5">
-          <p className="text-[12.5px] font-medium text-warning">Gagal memuat riwayat pergerakan.</p>
+          <p className="text-[12.5px] font-medium text-warning">Gagal memuat riwayat barang titipan.</p>
           <Button variant="secondary" className="h-10 px-4 text-xs" onClick={() => refetch()}>
             Coba lagi
           </Button>
@@ -80,8 +80,8 @@ export function MovementHistory({
       {!isLoading && !isError && rows.length === 0 && (
         <p className="rounded-[12px] bg-surface-muted px-3 py-6 text-center text-[13px] text-muted">
           {tipe === 'SEMUA'
-            ? 'Belum ada penerimaan atau retur titipan.'
-            : `Belum ada catatan ${tipe === 'TERIMA' ? 'penerimaan' : 'retur'}.`}
+            ? 'Belum ada barang titipan yang diterima atau dikembalikan.'
+            : `Belum ada catatan ${tipe === 'TERIMA' ? 'penerimaan' : 'pengembalian'}.`}
         </p>
       )}
       {rows.length > 0 && (
@@ -101,7 +101,7 @@ export function MovementHistory({
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-px">
                   <span className="truncate text-[13.5px] font-semibold text-primary">
-                    {terima ? 'Terima titipan' : 'Retur ke penitip'}
+                    {terima ? 'Terima barang titipan' : 'Kembalikan ke penitip'}
                     {showProduct && <span className="font-medium text-muted"> · {m.product.nama}</span>}
                   </span>
                   <span className="truncate text-xs text-muted">

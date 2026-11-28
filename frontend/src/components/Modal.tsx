@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useDialogA11y } from './useDialogA11y';
+import { useKeyboardOverlayStyle } from '@/lib/useVirtualKeyboard';
 
 interface ModalProps {
   open: boolean;
@@ -24,6 +25,7 @@ interface ModalProps {
 /**
  * Bottom sheet (pen Sheet Tambah Produk / Catat Pembayaran / Sesuaikan Stok):
  * - lapisan redup primary 40% (#0F2A1D66)
+ * - tinggi maks mengikuti area terlihat (visualViewport saat keyboard virtual terbuka)
  * - sheet surface r[24,24,0,0] stroke line-soft, maks. tinggi layar − 32px
  * - Header Sticky: area gestur 44 + handle 40×4 line, judul 18/600, sub 12 muted, tutup 44 surface-muted
  * - Body Scroll p[16,20], footer sticky
@@ -43,11 +45,16 @@ export function Modal({
 }: ModalProps) {
   const dialogRef = useDialogA11y<HTMLDivElement>(open, onClose);
   const titleId = useId();
+  // Keyboard virtual terbuka: lapisan dibatasi ke area terlihat agar footer tetap di atas keyboard.
+  const overlayStyle = useKeyboardOverlayStyle();
 
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6"
+      style={overlayStyle}
+    >
       <div
         className="sheet-backdrop absolute inset-0 bg-primary/40"
         onClick={onClose}
@@ -60,9 +67,9 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'sheet-panel relative z-10 flex max-h-[calc(100dvh-32px)] w-full flex-col overflow-hidden',
+          'sheet-panel relative z-10 flex max-h-[calc(100%-32px)] w-full flex-col overflow-hidden',
           'rounded-t-[24px] border border-b-0 border-line-soft bg-surface focus:outline-none',
-          'md:max-h-[calc(100dvh-48px)] md:max-w-[600px] md:rounded-[24px] md:border-b',
+          'md:max-h-full md:max-w-[600px] md:rounded-[24px] md:border-b',
         )}
       >
         <div className="shrink-0 bg-surface px-5 pb-3.5 md:pt-5">

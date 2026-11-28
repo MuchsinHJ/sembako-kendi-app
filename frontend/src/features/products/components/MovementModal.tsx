@@ -52,7 +52,7 @@ export function MovementModal({ open, tipe, product, consignorNama, onClose }: M
         onSuccess: onClose,
         onError: (err: unknown) =>
           setFormError(
-            err instanceof ApiError ? err.message : 'Gagal menyimpan pergerakan titipan.',
+            err instanceof ApiError ? err.message : 'Gagal menyimpan. Coba lagi.',
           ),
       },
     );
@@ -62,7 +62,7 @@ export function MovementModal({ open, tipe, product, consignorNama, onClose }: M
     <Modal
       open={open}
       onClose={onClose}
-      title={terima ? 'Terima Titipan' : 'Retur ke Penitip'}
+      title={terima ? 'Terima Barang Titipan' : 'Kembalikan ke Penitip'}
       subtitle={`${product.nama} · ${consignorNama}`}
       titleClassName="text-[17px] font-bold"
       footer={
@@ -76,7 +76,7 @@ export function MovementModal({ open, tipe, product, consignorNama, onClose }: M
             className="flex-1"
             disabled={create.isPending || melebihi || n <= 0}
           >
-            {create.isPending ? 'Menyimpan…' : terima ? 'Simpan Penerimaan' : 'Simpan Retur'}
+            {create.isPending ? 'Menyimpan…' : terima ? 'Simpan Penerimaan' : 'Simpan Pengembalian'}
           </Button>
         </>
       }
@@ -85,7 +85,7 @@ export function MovementModal({ open, tipe, product, consignorNama, onClose }: M
         <ContextCard label="Stok saat ini" value={product.stok} />
 
         <AmountField
-          label={terima ? 'Jumlah diterima' : 'Jumlah diretur'}
+          label={terima ? 'Jumlah diterima' : 'Jumlah dikembalikan'}
           currency={false}
           value={jumlah}
           onChange={setJumlah}
@@ -99,12 +99,12 @@ export function MovementModal({ open, tipe, product, consignorNama, onClose }: M
 
         {melebihi && (
           <InlineError>
-            Jumlah retur melebihi stok tersedia. Stok saat ini {product.stok}.
+            Jumlah yang dikembalikan lebih banyak dari stok. Stok saat ini {product.stok}.
           </InlineError>
         )}
 
         <EstimateRow
-          label={terima ? 'Stok setelah diterima' : 'Stok setelah retur'}
+          label={terima ? 'Stok setelah diterima' : 'Stok setelah dikembalikan'}
           value={melebihi ? 'Tidak bisa dihitung' : preview}
           danger={melebihi}
         />

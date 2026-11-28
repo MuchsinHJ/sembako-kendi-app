@@ -23,7 +23,7 @@ export const makeSetoranSchema = (saldoAktif: number) =>
       .refine((v) => Number(v) > 0, 'Nominal setoran harus lebih dari Rp0.')
       .refine(
         (v) => Number(v) <= saldoAktif,
-        `Nominal setoran melebihi saldo kewajiban. Saldo saat ini Rp${saldoAktif.toLocaleString('id-ID')}.`
+        `Jumlah setoran lebih besar dari yang belum disetor (Rp${saldoAktif.toLocaleString('id-ID')}).`
       ),
     catatan: z.string().max(500, 'Catatan maksimal 500 karakter.').optional(),
   });

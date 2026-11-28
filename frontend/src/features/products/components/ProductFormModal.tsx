@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Camera, Check, ChevronDown, Lock, Plus, Trash2 } from 'lucide-react';
 import {
   deletePhotoApi,
+  invalidateProductQueries,
   updateStatusApi,
   uploadPhotoApi,
   useActiveConsignors,
@@ -41,7 +42,7 @@ const EMPTY: ProductFormValues = {
 };
 
 const TIPE_OPTIONS: readonly SegmentedOption<ProductTipe>[] = [
-  { value: 'MILIK_SENDIRI', label: 'Milik Sendiri' },
+  { value: 'MILIK_SENDIRI', label: 'Barang Toko' },
   { value: 'TITIPAN', label: 'Titipan' },
 ];
 
@@ -87,6 +88,22 @@ export function ProductFormModal({ open, onClose, initial }: ProductFormModalPro
   const [formError, setFormError] = useState<string | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
 
+  // Modal tidak di-remount saat data produk dimuat ulang (key stabil di Detail Produk).
+  // Form diisi ulang dari data terbaru setiap kali modal DIBUKA, bukan selama terbuka.
+  const [bukaSebelumnya, setBukaSebelumnya] = useState(open);
+  if (open !== bukaSebelumnya) {
+    setBukaSebelumnya(open);
+    if (open) {
+      setValues(initial ? fromProduct(initial) : EMPTY);
+      setStatus(initial?.status ?? 'AKTIF');
+      setFotoFile(null);
+      setHapusFoto(false);
+      setPreviewUrl(initial?.fotoUrl ?? null);
+      setErrors({});
+      setFormError(null);
+    }
+  }
+
   useEffect(() => {
     if (fotoFile) {
       if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
@@ -128,8 +145,8 @@ export function ProductFormModal({ open, onClose, initial }: ProductFormModalPro
   const nonaktifTerkunci =
     isTitipan && stokEfektif > 0 && (initial?.status ?? 'AKTIF') !== 'NONAKTIF';
   const statusOptions: readonly SegmentedOption<ProductStatus>[] = [
-    { value: 'AKTIF', label: 'Aktif' },
-    { value: 'NONAKTIF', label: 'Nonaktif', disabled: nonaktifTerkunci },
+    { value: 'AKTIF', label: 'Dijual' },
+    { value: 'NONAKTIF', label: 'Tidak dijual', disabled: nonaktifTerkunci },
   ];
 
   useEffect(() => {
@@ -179,25 +196,33 @@ export function ProductFormModal({ open, onClose, initial }: ProductFormModalPro
     setErrors({});
 
     const input = payload(parsed.data);
+    /*
+     * Urutan: simpan data → unggah/hapus foto → ubah status → baru muat ulang cache.
+     * Invalidasi sebelum foto selesai membuat daftar/detail dimuat dengan foto lama dan
+     * tidak dimuat ulang lagi (foto baru baru tampil setelah refresh).
+     */
     const onSuccess = async (saved: Product) => {
+      setStatusBusy(true);
+      let pesanGagal: string | null = null;
       try {
         await handleFoto(saved);
-      } catch {
-        // Produk tersimpan; kegagalan foto tidak membatalkan simpanan.
+      } catch (err) {
+        // Mode tambah: produk sudah dibuat, jadi form tetap ditutup (simpan ulang = produk ganda).
+        if (isEdit)
+          pesanGagal = `Perubahan tersimpan, tetapi foto gagal disimpan: ${err instanceof ApiError ? err.message : 'coba lagi.'}`;
       }
       if (saved.status !== status) {
-        setStatusBusy(true);
         try {
           await updateStatusApi(saved.id, status);
-          await qc.invalidateQueries({ queryKey: ['products'] });
         } catch (err) {
-          setStatusBusy(false);
-          setFormError(
-            `Produk tersimpan, tetapi status belum berubah: ${err instanceof ApiError ? err.message : 'coba lagi dari Detail Produk.'}`,
-          );
-          return;
+          pesanGagal = `Produk tersimpan, tetapi status belum berubah: ${err instanceof ApiError ? err.message : 'coba lagi dari Detail Produk.'}`;
         }
-        setStatusBusy(false);
+      }
+      await invalidateProductQueries(qc);
+      setStatusBusy(false);
+      if (pesanGagal) {
+        setFormError(pesanGagal);
+        return;
       }
       setFotoFile(null);
       setHapusFoto(false);
@@ -220,7 +245,7 @@ export function ProductFormModal({ open, onClose, initial }: ProductFormModalPro
 
   const tipePenitipLabel = isTitipan
     ? `Titipan${initial?.consignor?.nama ? ` · ${initial.consignor.nama}` : ''}`
-    : 'Milik Sendiri';
+    : 'Barang Toko';
 
   return (
     <Modal
@@ -343,7 +368,7 @@ export function ProductFormModal({ open, onClose, initial }: ProductFormModalPro
               />
               {isTitipan && (
                 <p className="text-[11.5px] text-muted">
-                  Harga setor diisi sesuai kesepakatan dengan penitip.
+                  Harga dari penitip diisi sesuai kesepakatan dengan penitip.
                 </p>
               )}
             </div>
@@ -412,7 +437,7 @@ export function ProductFormModal({ open, onClose, initial }: ProductFormModalPro
         {/* Baris Harga (pen gap 10) */}
         <div className="grid grid-cols-2 gap-2.5">
           <TextField
-            label={isTitipan ? 'Harga Setor' : 'Harga Modal'}
+            label={isTitipan ? 'Harga dari Penitip' : 'Harga Beli'}
             requiredMark
             prefix="Rp"
             inputMode="numeric"
@@ -436,13 +461,13 @@ export function ProductFormModal({ open, onClose, initial }: ProductFormModalPro
         {/* Baris Stok (pen gap 10). Edit: stok hanya lewat Sesuaikan Stok. */}
         {isEdit ? (
           <TextField
-            label="Stok Minimum"
+            label="Batas Stok Menipis"
             inputMode="numeric"
             placeholder="cth. 5"
             value={values.stokMinimum}
             onChange={(e) => set('stokMinimum', e.target.value.replace(/\D/g, ''))}
             error={errors.stokMinimum}
-            hint="Ubah jumlah stok lewat menu Sesuaikan Stok di Detail Produk."
+            hint="Produk ditandai menipis bila stoknya sama atau di bawah angka ini. Jumlah stok diubah lewat Ubah Jumlah Stok di Detail Produk."
           />
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
@@ -455,7 +480,7 @@ export function ProductFormModal({ open, onClose, initial }: ProductFormModalPro
               error={errors.stokAwal}
             />
             <TextField
-              label="Stok Minimum"
+              label="Batas Stok Menipis"
               inputMode="numeric"
               placeholder="cth. 5"
               value={values.stokMinimum}
@@ -477,7 +502,7 @@ export function ProductFormModal({ open, onClose, initial }: ProductFormModalPro
           />
           {nonaktifTerkunci && (
             <p className="text-[11.5px] text-muted">
-              Produk titipan hanya bisa dinonaktifkan saat stoknya 0.
+              Barang titipan hanya bisa berhenti dijual saat stoknya 0.
             </p>
           )}
         </div>

@@ -14,6 +14,8 @@ export const listProductsSchema = {
     // Filter konsinyasi (Tahap 1)
     tipe: z.nativeEnum(ProductType).optional(),
     consignorId: z.string().uuid('ID penitip harus berformat UUID').optional(),
+    // Bagian Katalog/POS: `tersedia` = stok > 0, `habis` = stok 0.
+    stok: z.enum(['tersedia', 'habis']).optional(),
     search: z.string().optional(),
     page: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 1)).pipe(z.number().int().positive()),
     limit: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 20)).pipe(z.number().int().positive().max(100)),

@@ -15,7 +15,7 @@ export const productFormSchema = z
     // Trim + rapikan spasi agar " Snack " tidak jadi kategori berbeda.
     kategori: z.string().trim().min(1, 'Kategori wajib dipilih'),
     hargaJual: z.string().refine((v) => Number(v) > 0, 'Harga jual harus lebih dari 0'),
-    hargaModal: z.string().min(1, 'Harga modal wajib diisi'),
+    hargaModal: z.string().min(1, 'Harga beli wajib diisi'),
     stokAwal: z.string().optional(),
     stokMinimum: z.string(),
     tipe: tipeProduk.default('MILIK_SENDIRI'),
@@ -28,7 +28,7 @@ export const productFormSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['hargaJual'],
-        message: 'Harga jual produk titipan harus sama dengan atau lebih tinggi dari harga setor.',
+        message: 'Harga jual barang titipan tidak boleh lebih rendah dari harga dari penitip.',
       });
     }
   });
@@ -46,7 +46,7 @@ export const stockAdjustSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['alasanLain'],
-        message: 'Pilih atau tulis alasan penyesuaian stok.',
+        message: 'Pilih atau tulis alasan perubahan stok.',
       });
     }
   });

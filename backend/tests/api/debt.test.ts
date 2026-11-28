@@ -63,21 +63,16 @@ beforeAll(async () => {
 
 afterAll(async () => {
   // Cleanup
-  await prisma.paymentHistory.deleteMany({
-    where: { dicatatOlehId: testUserId },
-  });
-
-  await prisma.detailTransaction.deleteMany({
-    where: {
-      transaction: {
-        dibuatOlehId: testUserId,
-      },
-    },
-  });
-
-  await prisma.transaction.deleteMany({
-    where: { dibuatOlehId: testUserId },
-  });
+  // Hanya transaksi yang memuat produk test ini (bukan seluruh transaksi user).
+  const ownIds = (
+    await prisma.transaction.findMany({
+      where: { items: { some: { productId: testProductId } } },
+      select: { id: true },
+    })
+  ).map((t) => t.id);
+  await prisma.paymentHistory.deleteMany({ where: { transactionId: { in: ownIds } } });
+  await prisma.detailTransaction.deleteMany({ where: { transactionId: { in: ownIds } } });
+  await prisma.transaction.deleteMany({ where: { id: { in: ownIds } } });
 
   await prisma.product.deleteMany({
     where: { id: testProductId },

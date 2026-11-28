@@ -2,21 +2,14 @@ import { createBrowserRouter } from 'react-router-dom';
 import { RequireAuth } from '@/components/RequireAuth';
 import { AppShell } from '@/components/AppShell';
 import { LoginPage } from '@/features/auth/LoginPage';
-import { KatalogPage } from '@/features/products/KatalogPage';
-import { DetailProdukPage } from '@/features/products/DetailProdukPage';
-import { PosPage } from '@/features/transactions/components/PosPage';
-import { DebtsPage } from '@/features/transactions/components/DebtsPage';
-import { RiwayatPage } from '@/features/transactions/components/RiwayatPage';
-import { DaftarPenitipPage } from '@/features/consignors/components/DaftarPenitipPage';
-import { DetailPenitipPage } from '@/features/consignors/components/DetailPenitipPage';
-import { LaporanPenjualanPage } from '@/features/reports/components/LaporanPenjualanPage';
-import { LaporanKonsinyasiPage } from '@/features/reports/components/LaporanKonsinyasiPage';
-import { LaporanUtangPage } from '@/features/reports/components/LaporanUtangPage';
-import { HomePage } from '@/features/dashboard/HomePage';
 import { PATHS } from './paths';
 
 /**
  * Router (SDD FE §4.1–4.3). Route privat: RequireAuth → AppShell → layar.
+ *
+ * Layar dimuat per route (`lazy`) supaya bundle awal kecil: Login + shell langsung,
+ * tiap modul (katalog, POS, laporan, penitip) diunduh saat pertama dibuka.
+ * Navigasi menunggu chunk selesai, jadi tidak ada layar kosong di dalam shell.
  */
 export const router = createBrowserRouter([
   { path: PATHS.login, element: <LoginPage /> },
@@ -26,17 +19,78 @@ export const router = createBrowserRouter([
       {
         element: <AppShell />,
         children: [
-          { path: PATHS.home, element: <HomePage /> },
-          { path: PATHS.products, element: <KatalogPage /> },
-          { path: PATHS.productDetail, element: <DetailProdukPage /> },
-          { path: PATHS.pos, element: <PosPage /> },
-          { path: PATHS.debts, element: <DebtsPage /> },
-          { path: PATHS.history, element: <RiwayatPage /> },
-          { path: PATHS.consignors, element: <DaftarPenitipPage /> },
-          { path: PATHS.consignorDetail, element: <DetailPenitipPage /> },
-          { path: PATHS.reportSales, element: <LaporanPenjualanPage /> },
-          { path: PATHS.reportDebts, element: <LaporanUtangPage /> },
-          { path: PATHS.reportConsignment, element: <LaporanKonsinyasiPage /> },
+          {
+            path: PATHS.home,
+            lazy: async () => ({
+              Component: (await import('@/features/dashboard/HomePage')).HomePage,
+            }),
+          },
+          {
+            path: PATHS.products,
+            lazy: async () => ({
+              Component: (await import('@/features/products/KatalogPage')).KatalogPage,
+            }),
+          },
+          {
+            path: PATHS.productDetail,
+            lazy: async () => ({
+              Component: (await import('@/features/products/DetailProdukPage')).DetailProdukPage,
+            }),
+          },
+          {
+            path: PATHS.pos,
+            lazy: async () => ({
+              Component: (await import('@/features/transactions/components/PosPage')).PosPage,
+            }),
+          },
+          {
+            path: PATHS.debts,
+            lazy: async () => ({
+              Component: (await import('@/features/transactions/components/DebtsPage')).DebtsPage,
+            }),
+          },
+          {
+            path: PATHS.history,
+            lazy: async () => ({
+              Component: (await import('@/features/transactions/components/RiwayatPage'))
+                .RiwayatPage,
+            }),
+          },
+          {
+            path: PATHS.consignors,
+            lazy: async () => ({
+              Component: (await import('@/features/consignors/components/DaftarPenitipPage'))
+                .DaftarPenitipPage,
+            }),
+          },
+          {
+            path: PATHS.consignorDetail,
+            lazy: async () => ({
+              Component: (await import('@/features/consignors/components/DetailPenitipPage'))
+                .DetailPenitipPage,
+            }),
+          },
+          {
+            path: PATHS.reportSales,
+            lazy: async () => ({
+              Component: (await import('@/features/reports/components/LaporanPenjualanPage'))
+                .LaporanPenjualanPage,
+            }),
+          },
+          {
+            path: PATHS.reportDebts,
+            lazy: async () => ({
+              Component: (await import('@/features/reports/components/LaporanUtangPage'))
+                .LaporanUtangPage,
+            }),
+          },
+          {
+            path: PATHS.reportConsignment,
+            lazy: async () => ({
+              Component: (await import('@/features/reports/components/LaporanKonsinyasiPage'))
+                .LaporanKonsinyasiPage,
+            }),
+          },
         ],
       },
     ],

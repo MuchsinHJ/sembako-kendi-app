@@ -81,7 +81,7 @@ export function LoginPage() {
               [
                 [ReceiptText, 'Transaksi lunas & utang', 'Status dihitung otomatis dari uang diterima'],
                 [Package, 'Stok & barang titipan', 'Peringatan saat stok menipis'],
-                [ChartColumn, 'Laporan per periode', 'Omzet, profit, dan ekspor Excel/PDF'],
+                [ChartColumn, 'Laporan per tanggal', 'Total penjualan, untung, dan unduh Excel/PDF'],
               ] as const
             ).map(([Icon, judul, ket]) => (
               <li key={judul} className="flex items-center gap-3 rounded-[16px] bg-primary-soft/60 p-3">

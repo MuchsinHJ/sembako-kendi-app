@@ -17,7 +17,7 @@ export function PeriodFilter({
   range,
   onChange,
   defaultRange,
-  label = 'Periode Laporan',
+  label = 'Pilih tanggal',
   compact = false,
 }: {
   range: ReportRange;
@@ -32,7 +32,7 @@ export function PeriodFilter({
     <>
       <button
         type="button"
-        aria-label="Ubah periode laporan"
+        aria-label="Pilih tanggal laporan"
         onClick={() => setOpen(true)}
         className={cn(
           'press-scale flex w-full items-center gap-2.5 rounded-[14px] border border-line-soft bg-surface px-3.5 text-left transition-colors duration-150 ease-out hover:bg-surface-muted',
@@ -62,9 +62,9 @@ export function PeriodFilter({
         onClose={() => setOpen(false)}
         value={range}
         defaultValue={defaultRange}
-        title="Periode Laporan"
+        title="Pilih tanggal"
         subtitle="Pilih tanggal mulai dan akhir"
-        note="Mengubah periode hanya memfilter laporan. Data transaksi tidak diubah atau dihapus."
+        note="Tanggal hanya menyaring laporan. Data transaksi tidak berubah."
         onApply={(r) => {
           onChange(r);
           setOpen(false);

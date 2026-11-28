@@ -74,14 +74,16 @@ describe('Katalog', () => {
   it('error state: pesan + Coba lagi refetch', async () => {
     let fail = true;
     server.use(
-      http.get('*/api/v1/products', () =>
-        fail
-          ? HttpResponse.json(
-              { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: 'x' } },
-              { status: 500 }
-            )
-          : HttpResponse.json(listResponse([produk1], 1))
-      )
+      http.get('*/api/v1/products', ({ request }) => {
+        if (fail)
+          return HttpResponse.json(
+            { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: 'x' } },
+            { status: 500 }
+          );
+        // Hanya bagian "Siap dijual" yang berisi produk.
+        const stok = new URL(request.url).searchParams.get('stok');
+        return HttpResponse.json(stok === 'tersedia' ? listResponse([produk1], 1) : listResponse([], 0));
+      })
     );
     renderCatalog();
     expect(await screen.findByText('Gagal memuat produk.')).toBeInTheDocument();
@@ -90,10 +92,11 @@ describe('Katalog', () => {
     expect(await screen.findByText('Beras 5kg')).toBeInTheDocument();
   });
 
-  it('"Muat lebih banyak" memuat halaman berikutnya', async () => {
+  it('bagian Siap dijual berpaginasi sendiri (mobile: Hal. 1 dari 2)', async () => {
     server.use(
       http.get('*/api/v1/products', ({ request }) => {
         const url = new URL(request.url);
+        if (url.searchParams.get('stok') !== 'tersedia') return HttpResponse.json(listResponse([], 0));
         const page = Number(url.searchParams.get('page') ?? '1');
         if (page === 1) {
           return HttpResponse.json({
@@ -115,8 +118,45 @@ describe('Katalog', () => {
     );
     renderCatalog();
     expect(await screen.findByText('Beras 5kg')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Berikutnya/ }));
+    const nav = screen.getByRole('navigation', { name: 'Paginasi produk siap dijual' });
+    expect(nav).toHaveTextContent('Hal. 1 dari 2');
+    await userEvent.click(within(nav).getByRole('button', { name: 'Halaman berikutnya' }));
     expect(await screen.findByText('Gula Pasir 1kg')).toBeInTheDocument();
+    expect(screen.queryByText('Muat lebih banyak')).not.toBeInTheDocument();
+  });
+
+  it('tiga bagian: Siap dijual, Stok habis, Tidak dijual (terlipat) — tanpa filter status', async () => {
+    registerProduct({ ...produk1, id: 'p-telur', nama: 'Telur 1kg', stok: 0 });
+    renderCatalog();
+    const siap = await screen.findByRole('region', { name: 'Siap dijual' });
+    expect(within(siap).getByText('Beras 5kg')).toBeInTheDocument();
+    // Stok menipis tetap ditandai di bagian Siap dijual.
+    expect(within(siap).getByText('Menipis')).toBeInTheDocument();
+
+    const habis = await screen.findByRole('region', { name: 'Stok habis' });
+    expect(within(habis).getByText('Telur 1kg')).toBeInTheDocument();
+    expect(within(siap).queryByText('Telur 1kg')).not.toBeInTheDocument();
+
+    // Tidak dijual: default tertutup, buka dengan tombol.
+    const toggle = await screen.findByRole('button', { name: /Tidak dijual/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Minyak Goreng 1L')).not.toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText('Minyak Goreng 1L')).toBeInTheDocument();
+
+    // Filter status Semua/Aktif/Nonaktif sudah diganti bagian.
+    expect(screen.queryByRole('radiogroup', { name: 'Status' })).not.toBeInTheDocument();
+  });
+
+  it('mobile: tombol Tambah ada di kanan atas header (pill 44px), tanpa tombol lebar di bawah', async () => {
+    renderCatalog();
+    await screen.findByText('Beras 5kg');
+    const tombol = screen.getAllByRole('button', { name: 'Tambah Produk' });
+    expect(tombol).toHaveLength(1);
+    expect(tombol[0]).toHaveTextContent('Tambah');
+    expect(tombol[0]).toHaveClass('h-11');
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Tambah Produk' })).toBe(tombol[0]);
   });
 
   it('tablet/desktop (matchMedia min-width): grid kartu mengganti list — satu layout dirender', async () => {
@@ -166,9 +206,9 @@ describe('Katalog', () => {
     await userEvent.type(screen.getByLabelText(/^Nama Produk/), 'Mie Instan');
     await userEvent.type(screen.getByLabelText('Kategori'), 'Sembako');
     await userEvent.type(screen.getByLabelText(/^Harga Jual/), '3500');
-    await userEvent.type(screen.getByLabelText(/^Harga Modal/), '3000');
+    await userEvent.type(screen.getByLabelText(/^Harga Beli/), '3000');
     await userEvent.type(screen.getByLabelText(/^Stok Awal/), '10');
-    await userEvent.type(screen.getByLabelText(/^Stok Minimum/), '5');
+    await userEvent.type(screen.getByLabelText(/^Batas Stok Menipis/), '5');
 
     const file = new File(['foto'], 'foto.png', { type: 'image/png' });
     await userEvent.upload(screen.getByLabelText(/pilih foto/i), file);
@@ -209,7 +249,7 @@ describe('Katalog', () => {
     await userEvent.type(screen.getByLabelText(/^Nama Produk/), 'Keripik Tempe');
     await userEvent.type(screen.getByLabelText('Kategori'), 'Makanan');
     await userEvent.type(screen.getByLabelText(/^Harga Jual/), '15000');
-    await userEvent.type(screen.getByLabelText(/^Harga Modal/), '12000');
+    await userEvent.type(screen.getByLabelText(/^Harga Beli/), '12000');
 
     // Pilih tipe Titipan
     const productDialog = screen.getByRole('dialog');
@@ -287,6 +327,60 @@ describe('Detail Produk', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('edit + foto baru: foto diunggah SEBELUM data dimuat ulang, modal tidak muncul lagi, foto baru tampil', async () => {
+    const urutan: string[] = [];
+    let fotoBaru = false;
+    server.use(
+      http.get('*/api/v1/products/:id', () => {
+        urutan.push('get');
+        const p = fotoBaru
+          ? { ...produk1, fotoUrl: 'https://cdn.test/baru.webp', updatedAt: '2026-11-02T00:00:00.000Z' }
+          : produk1;
+        return HttpResponse.json({ success: true, data: p });
+      }),
+      http.put('*/api/v1/products/:id', () => {
+        urutan.push('put');
+        return HttpResponse.json({ success: true, data: produk1 });
+      }),
+      http.post('*/api/v1/products/:id/photo', () => {
+        urutan.push('photo');
+        fotoBaru = true;
+        return HttpResponse.json({
+          success: true,
+          data: { fotoUrl: 'https://cdn.test/baru.webp', fotoKey: 'products/p1/baru.webp' },
+        });
+      })
+    );
+    renderDetail('p1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Produk' }));
+    const file = new File(['foto'], 'foto.png', { type: 'image/png' });
+    await userEvent.upload(screen.getByLabelText(/pilih foto/i), file);
+    await userEvent.click(screen.getByRole('button', { name: 'Simpan Perubahan' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByRole('img', { name: 'Foto Beras 5kg' })).toHaveAttribute(
+      'src',
+      'https://cdn.test/baru.webp'
+    );
+    // Refetch detail terjadi setelah unggah foto (bukan di antara PUT dan unggah).
+    const putIdx = urutan.indexOf('put');
+    const photoIdx = urutan.indexOf('photo');
+    expect(putIdx).toBeGreaterThan(-1);
+    expect(photoIdx).toBeGreaterThan(putIdx);
+    expect(urutan.slice(putIdx + 1, photoIdx)).not.toContain('get');
+    expect(urutan.slice(photoIdx + 1)).toContain('get');
+    // Modal tidak di-remount/terbuka lagi setelah data baru dimuat.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Dibuka lagi: form memakai data terbaru (foto baru di pratinjau).
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Produk' }));
+    expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'Pratinjau foto produk' })).toHaveAttribute(
+      'src',
+      'https://cdn.test/baru.webp'
+    );
+  });
+
   it('nonaktifkan: konfirmasi → PATCH status NONAKTIF', async () => {
     let captured: unknown;
     server.use(
@@ -296,8 +390,8 @@ describe('Detail Produk', () => {
       })
     );
     renderDetail('p1');
-    await userEvent.click(await screen.findByRole('button', { name: 'Nonaktifkan Produk' }));
-    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Nonaktifkan Produk' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Berhenti Jual' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Berhenti Jual' }));
 
     await waitFor(() => expect(captured).not.toBeNull());
     expect(captured).toEqual({ status: 'NONAKTIF' });
@@ -315,10 +409,10 @@ describe('Detail Produk', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Hapus Produk' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hapus Produk' }));
 
-    expect(await screen.findByText(/riwayat transaksi/)).toBeInTheDocument();
+    expect(await screen.findByText(/pernah dipakai dalam transaksi/)).toBeInTheDocument();
     await userEvent.click(
       within(screen.getByRole('dialog', { name: 'Produk tidak dapat dihapus' })).getByRole('button', {
-        name: 'Nonaktifkan Produk',
+        name: 'Berhenti Jual',
       })
     );
 
@@ -336,7 +430,7 @@ describe('Detail Produk', () => {
   });
 });
 
-describe('Terima Titipan & Retur ke Penitip', () => {
+describe('Terima Barang Titipan & Kembalikan ke Penitip', () => {
   it('produk titipan: Terima Titipan terkirim ke /consignment/receipts + stok refetch', async () => {
     let captured: unknown;
     server.use(
@@ -349,7 +443,7 @@ describe('Terima Titipan & Retur ke Penitip', () => {
       })
     );
     renderDetail('p4');
-    await userEvent.click(await screen.findByRole('button', { name: 'Terima Titipan' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Terima Barang Titipan' }));
 
     const dlg = within(await screen.findByRole('dialog'));
     const jumlahInput = dlg.getByLabelText('Jumlah diterima');
@@ -363,27 +457,27 @@ describe('Terima Titipan & Retur ke Penitip', () => {
 
   it('produk titipan: Retur melebihi stok diblokir + pesan', async () => {
     renderDetail('p4'); // stok p4 = 8
-    await userEvent.click(await screen.findByRole('button', { name: 'Retur ke Penitip' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Kembalikan ke Penitip' }));
 
     const dlg = within(await screen.findByRole('dialog'));
-    fireEvent.change(dlg.getByLabelText('Jumlah diretur'), { target: { value: '99' } });
+    fireEvent.change(dlg.getByLabelText('Jumlah dikembalikan'), { target: { value: '99' } });
 
-    expect(dlg.getByText(/Jumlah retur melebihi stok tersedia/)).toBeInTheDocument();
-    expect(dlg.getByRole('button', { name: 'Simpan Retur' })).toBeDisabled();
+    expect(dlg.getByText(/Jumlah yang dikembalikan lebih banyak dari stok/)).toBeInTheDocument();
+    expect(dlg.getByRole('button', { name: 'Simpan Pengembalian' })).toBeDisabled();
   });
 
   it('produk milik sendiri: tombol titipan tidak tampil', async () => {
     renderDetail('p1');
     expect(await screen.findByRole('button', { name: 'Edit Produk' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Terima Titipan' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Retur ke Penitip' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Terima Barang Titipan' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Kembalikan ke Penitip' })).not.toBeInTheDocument();
   });
 });
 
-describe('Sesuaikan Stok', () => {
+describe('Ubah Jumlah Stok', () => {
   async function openAdjust() {
     renderDetail('p1');
-    await userEvent.click(await screen.findByRole('button', { name: 'Sesuaikan Stok' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Ubah Jumlah Stok' }));
     return within(screen.getByRole('dialog'));
   }
 
@@ -411,11 +505,11 @@ describe('Sesuaikan Stok', () => {
   it('pengurangan melebihi stok: pesan perbaikan + tombol disabled', async () => {
     const dlg = await openAdjust();
     await userEvent.click(dlg.getByRole('radio', { name: 'Kurangi Stok' }));
-    const jumlahInput = dlg.getByLabelText('Jumlah penyesuaian');
+    const jumlahInput = dlg.getByLabelText('Jumlah perubahan stok');
     await userEvent.clear(jumlahInput);
     await userEvent.type(jumlahInput, '99');
 
-    expect(dlg.getByText('Jumlah pengurangan melebihi stok saat ini. Stok tersisa 12.')).toBeInTheDocument();
+    expect(dlg.getByText('Jumlah yang dikurangi lebih banyak dari stok. Stok sekarang 12.')).toBeInTheDocument();
     expect(dlg.getByRole('button', { name: /^(Tambahkan|Kurangi) \d+ Unit$/ })).toBeDisabled();
   });
 
@@ -442,10 +536,15 @@ describe('Katalog md+', () => {
     expect(localStorage.getItem('kendi.katalog.tampilan')).toBe('list');
   });
 
-  it('kartu ringkasan Produk aktif memfilter status', async () => {
+  it('kartu ringkasan: Siap dijual / Stok habis / Tidak dijual (jumlah per bagian)', async () => {
     renderCatalog();
     await screen.findByText('Beras 5kg');
-    await userEvent.click(screen.getByRole('button', { name: /Produk aktif/ }));
-    expect(screen.getByRole('radio', { name: 'Aktif' })).toHaveAttribute('aria-checked', 'true');
+    // Fixture: 3 aktif berstok, 0 aktif habis, 1 tidak dijual.
+    expect(await screen.findByRole('button', { name: /^Siap dijual\s*3/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Stok habis\s*0/ })).toBeInTheDocument();
+    const tidak = screen.getByRole('button', { name: /^Tidak dijual\s*1$/ });
+    // Ketuk kartu Tidak dijual → bagian terbuka.
+    await userEvent.click(tidak);
+    expect(await screen.findByText('Minyak Goreng 1L')).toBeInTheDocument();
   });
 });

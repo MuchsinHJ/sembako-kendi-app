@@ -1,4 +1,5 @@
 import { useLocation, NavLink } from 'react-router-dom';
+import { useVirtualKeyboard } from '@/lib/useVirtualKeyboard';
 import { House, Package, Plus, Wallet, History, type LucideIcon } from 'lucide-react';
 import { PATHS } from '@/routes/paths';
 import { cn } from '@/lib/cn';
@@ -64,6 +65,9 @@ function RegularItem({ item }: { item: NavItem }) {
 export function BottomNav() {
   const { pathname } = useLocation();
   const transactionActive = pathname === PATHS.pos;
+  // Keyboard virtual terbuka: nav menempel di atas keyboard (resizes-content) dan menutupi field.
+  const keyboard = useVirtualKeyboard();
+  if (keyboard.open) return null;
 
   return (
     <nav

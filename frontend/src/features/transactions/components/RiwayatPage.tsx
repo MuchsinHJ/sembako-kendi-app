@@ -9,10 +9,15 @@ import {
   Info,
   ReceiptText,
 } from 'lucide-react';
-import { useTransaction, useTransactions, useTransactionsPage, useVoidTransaction } from '../api';
+import { useTransaction, useTransactionsPage, useVoidTransaction } from '../api';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
-import { Badge } from '@/components/Badge';
+import { usePageSize } from '@/lib/usePageSize';
+import {
+  KodeTransaksi,
+  NominalTransaksi,
+  StatusBadge,
+} from './TransactionStatus';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DateRangeSheet } from '@/components/DateRangeSheet';
 import { InlineError } from '@/components/SheetParts';
@@ -29,18 +34,27 @@ import {
   formatWaktuRelatif,
   hitungSisaVoid,
   isoToInputValue,
+  KELAS_KARTU_BATAL,
   kodeTransaksi,
   ringkasanProdukTransaksi,
 } from '../utils';
-import type { Transaction, PaymentStatus } from '../types';
+import type { Transaction, TransactionFilters } from '../types';
 
 const STATUS_OPTIONS = [
   { value: 'SEMUA', label: 'Semua' },
   { value: 'LUNAS', label: 'Lunas' },
   { value: 'UTANG', label: 'Utang' },
+  { value: 'DIBATALKAN', label: 'Dibatalkan' },
 ] as const;
 
 type StatusFilter = (typeof STATUS_OPTIONS)[number]['value'];
+
+/** Lunas/Utang hanya transaksi aktif; Dibatalkan memakai `statusTransaksi`. */
+function statusToFilters(status: StatusFilter): TransactionFilters {
+  if (status === 'DIBATALKAN') return { statusTransaksi: 'DIBATALKAN' };
+  if (status === 'SEMUA') return {};
+  return { statusPembayaran: status, statusTransaksi: 'AKTIF' };
+}
 
 /** 30 hari terakhir dengan batas hari penuh, agar transaksi baru hari ini tetap masuk. */
 function rentangDefault() {
@@ -52,15 +66,6 @@ function rentangDefault() {
 
 function ringkasJumlah(t: Transaction): string {
   return `${t.items.length} produk · ${t.items.reduce((s, i) => s + i.jumlah, 0)} item`;
-}
-
-function StatusBadge({ t }: { t: Transaction }) {
-  if (t.statusTransaksi === 'DIBATALKAN') return <Badge variant="netral" label="Dibatalkan" />;
-  return t.statusPembayaran === 'LUNAS' ? (
-    <Badge variant="lunas" label="Lunas" />
-  ) : (
-    <Badge variant="utang" label="Utang" />
-  );
 }
 
 /* ─── Dialog Konfirmasi Pembatalan (pen BkFbJ) ─────────────────────────────── */
@@ -79,8 +84,8 @@ function VoidDialog({ t, onClose }: { t: Transaction; onClose: () => void }) {
           <span className="font-semibold text-muted">{formatRupiah(t.total)}</span>
         </span>
       }
-      description={`Stok ${t.items.length} produk pada transaksi ini dikembalikan otomatis setelah pembatalan disimpan.`}
-      note="Transaksi tetap tersimpan di riwayat dengan status Dibatalkan dan tidak dihitung dalam omzet maupun profit."
+      description={`Stok ${t.items.length} produk di transaksi ini otomatis dikembalikan.`}
+      note="Transaksi tetap ada di riwayat dengan status Dibatalkan, dan tidak dihitung dalam total penjualan maupun untung."
       actions={
         <>
           <Button variant="secondary" className="w-full" onClick={onClose}>
@@ -190,22 +195,44 @@ function TransactionDetail({
   const bisaVoid = !dibatalkan && hitungSisaVoid(t.createdAt);
   const utang = t.statusPembayaran === 'UTANG';
 
+  const banner = dibatalkan && (
+    <div
+      role="note"
+      className={cn(
+        'flex items-start gap-2.5 rounded-[14px] border px-3.5 py-3',
+              split && 'col-span-2',
+      )}
+    >
+      <Ban className="mt-0.5 size-4 shrink-0 text-muted" strokeWidth={2.5} aria-hidden="true" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="text-[13px] font-bold text-primary">
+          Transaksi dibatalkan
+          {t.dibatalkanPada ? ` pada ${formatTanggalJam(t.dibatalkanPada)}` : ''}
+        </p>
+        <p className="text-xs leading-normal text-muted">
+          Stok sudah dikembalikan. Transaksi ini tidak dihitung dalam total penjualan maupun untung.
+        </p>
+      </div>
+    </div>
+  );
+
   return (
     <div className={split ? 'grid grid-cols-2 items-start gap-3' : 'flex flex-col gap-3'}>
+      {banner}
       <div className="flex min-w-0 flex-col gap-3">
         {!hideIdentity && (
-        <>
-        {/* Kartu Identitas */}
-        <DetailCard>
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex min-w-0 flex-col gap-[3px]">
-              <p className="truncate text-[13px] font-bold text-primary">{kodeTransaksi(t)}</p>
-              <p className="text-xs text-muted">{formatTanggalLengkap(t.tanggal)}</p>
-            </div>
-            <StatusBadge t={t} />
-          </div>
-        </DetailCard>
-        </>
+          <>
+            {/* Kartu Identitas */}
+            <DetailCard>
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex min-w-0 flex-col gap-[3px]">
+                  <p className="truncate text-[13px] font-bold text-primary">{kodeTransaksi(t)}</p>
+                  <p className="text-xs text-muted">{formatTanggalLengkap(t.tanggal)}</p>
+                </div>
+                <StatusBadge t={t} />
+              </div>
+            </DetailCard>
+          </>
         )}
 
         {/* Kartu Item Transaksi */}
@@ -235,7 +262,7 @@ function TransactionDetail({
         <DetailCard title="Pembayaran">
           <DetailRow
             label="Total transaksi"
-            value={formatRupiah(t.total)}
+            value={<NominalTransaksi t={t}>{formatRupiah(t.total)}</NominalTransaksi>}
             valueClass="text-[15px] font-bold"
           />
           <DetailRow label="Uang diterima" value={formatRupiah(t.uangDiterima ?? 0)} />
@@ -248,7 +275,7 @@ function TransactionDetail({
                 labelClass="font-semibold"
                 valueClass="text-base font-bold text-muted"
               />
-              <DetailRow label="Status pembayaran" value={utang ? 'Utang' : 'Lunas'} />
+              <DetailRow label="Status transaksi" value={utang ? 'Utang' : 'Lunas'} />
             </>
           ) : utang ? (
             <DetailRow
@@ -293,13 +320,6 @@ function TransactionDetail({
             ini sudah melewati batas pembatalan 24 jam.
           </CatatanAbu>
         )}
-        {dibatalkan && (
-          <CatatanAbu>
-            Transaksi dibatalkan
-            {t.dibatalkanPada ? ` pada ${formatTanggalJam(t.dibatalkanPada)}` : ''}. Stok sudah
-            dikembalikan dan transaksi ini tidak dihitung dalam omzet maupun profit.
-          </CatatanAbu>
-        )}
       </div>
     </div>
   );
@@ -324,25 +344,16 @@ function TransactionCard({
       type="button"
       onClick={onOpen}
       aria-current={aktif || undefined}
-      aria-label={`Transaksi ${kodeTransaksi(t)}, ${formatRupiah(t.total)}`}
+      aria-label={`Transaksi ${kodeTransaksi(t)}, ${formatRupiah(t.total)}${dibatalkan ? ', dibatalkan' : ''}`}
       className={cn(
         'press-scale flex w-full flex-col gap-2 rounded-[14px] border p-3 text-left transition-colors duration-150 ease-out',
-        dibatalkan
-          ? 'border-line-soft bg-surface-muted'
-          : 'border-line-soft bg-surface hover:bg-surface-muted',
-        aktif && 'border-accent',
+        dibatalkan ? KELAS_KARTU_BATAL : 'border-line-soft bg-surface hover:bg-surface-muted',
+        aktif && (dibatalkan ? 'border-solid border-accent' : 'border-accent'),
       )}
     >
       <div className="flex w-full items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span
-            className={cn(
-              'truncate text-[13px] font-bold',
-              dibatalkan ? 'text-muted' : 'text-primary',
-            )}
-          >
-            {kodeTransaksi(t)}
-          </span>
+          <KodeTransaksi t={t} />
           <span className="truncate text-[11.5px] text-muted">
             {formatWaktuRelatif(t.tanggal)} · {konteks}
           </span>
@@ -355,14 +366,9 @@ function TransactionCard({
           {dibatalkan ? ', stok dikembalikan' : ''}
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
-          <span
-            className={cn(
-              'text-[15px] font-bold tabular-nums',
-              dibatalkan ? 'text-muted' : 'text-primary',
-            )}
-          >
+          <NominalTransaksi t={t} className="text-[15px]">
             {formatRupiah(t.total)}
-          </span>
+          </NominalTransaksi>
           <ChevronRight className="size-4 text-muted" aria-hidden="true" />
         </span>
       </div>
@@ -379,13 +385,11 @@ function DetailPlaceholder() {
       </div>
       <p className="text-[15px] font-semibold text-primary">Pilih transaksi</p>
       <p className="max-w-[260px] text-[12.5px] leading-normal text-muted">
-        Ketuk salah satu transaksi di daftar untuk melihat item, pembayaran, dan opsi pembatalan.
+        Pilih transaksi di daftar untuk melihat barang, pembayaran, dan tombol pembatalan.
       </p>
     </div>
   );
 }
-
-const PAGE_SIZE = 12;
 
 /**
  * Layar Riwayat (pen Yp3n6).
@@ -410,23 +414,16 @@ export function RiwayatPage() {
   const [range, setRange] = useState(defaultRange);
   const [rangeOpen, setRangeOpen] = useState(false);
 
-  const filters = {
-    ...range,
-    ...(status !== 'SEMUA' ? { statusPembayaran: status as PaymentStatus } : {}),
-  };
+  const pageSize = usePageSize();
+  const filters: TransactionFilters = { ...range, ...statusToFilters(status), limit: pageSize };
 
-  // Mobile: infinite "Muat lebih banyak"; md+: paginasi bernomor (prefetch halaman berikutnya).
-  const infinite = useTransactions(filters, { enabled: !isMd });
-  const paged = useTransactionsPage({ ...filters, limit: PAGE_SIZE }, page, { enabled: isMd });
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = infinite;
-  const transactions = isMd ? (paged.data?.data ?? []) : (data?.pages.flatMap((p) => p.data) ?? []);
-  const isLoading = isMd ? paged.isLoading : infinite.isLoading;
-  const isError = isMd ? paged.isError : infinite.isError;
-  const refetch = isMd ? paged.refetch : infinite.refetch;
-  const total =
-    (isMd ? paged.data?.pagination.total : data?.pages[0]?.pagination.total) ?? transactions.length;
+  // Paginasi server bernomor di semua layar (mobile ringkas), halaman berikutnya di-prefetch.
+  const paged = useTransactionsPage(filters, page);
+  const transactions = paged.data?.data ?? [];
+  const { isLoading, isError, refetch } = paged;
+  const total = paged.data?.pagination.total ?? transactions.length;
   const totalPages = paged.data?.pagination.totalPages ?? 1;
-  const loaded = isMd ? !!paged.data : !!data;
+  const loaded = !!paged.data;
 
   const urlId = searchParams.get('trx');
   const selectedId = urlId ?? (isLg ? (transactions[0]?.id ?? null) : null);
@@ -535,9 +532,9 @@ export function RiwayatPage() {
           </div>
           <p className="text-lg font-bold text-primary">Tidak ada transaksi</p>
           <p className="max-w-[280px] text-[13px] leading-normal text-muted">
-            Tidak ada transaksi pada rentang {formatTanggalPendek(range.startDate)} –{' '}
-            {formatTanggalPendek(range.endDate)}. Coba ubah rentang tanggal atau pilih status
-            pembayaran lain.
+            Tidak ada transaksi pada {formatTanggalPendek(range.startDate)} –{' '}
+            {formatTanggalPendek(range.endDate)}. Coba pilih tanggal lain atau
+            status lain.
           </p>
           <Button
             variant="soft"
@@ -545,7 +542,7 @@ export function RiwayatPage() {
             onClick={() => setRangeOpen(true)}
           >
             <CalendarDays className="size-4" aria-hidden="true" />
-            Ubah Rentang Tanggal
+            Pilih Tanggal
           </Button>
         </div>
       )}
@@ -555,7 +552,7 @@ export function RiwayatPage() {
           <div
             className={cn(
               'flex flex-col gap-2.5 md:grid md:grid-cols-2 lg:flex',
-              isMd && 'transition-opacity duration-150 ease-out',
+              'transition-opacity duration-150 ease-out',
               paged.isPlaceholderData && 'opacity-60',
             )}
           >
@@ -568,29 +565,17 @@ export function RiwayatPage() {
               />
             ))}
           </div>
-          {!isMd && hasNextPage && (
-            <Button
-              variant="secondary"
-              onClick={() => fetchNextPage()}
-              disabled={isFetchingNextPage}
-              className="self-center"
-            >
-              {isFetchingNextPage ? 'Memuat…' : 'Muat lebih banyak'}
-            </Button>
-          )}
-          {isMd && (
-            <Pagination
-              className="pt-1"
-              page={page}
-              totalPages={totalPages}
-              total={total}
-              pageSize={PAGE_SIZE}
-              onPage={setPage}
-              itemLabel="transaksi"
-              busy={paged.isPlaceholderData}
-              compact={isLg && !isXl}
-            />
-          )}
+          <Pagination
+            className="pt-1"
+            page={page}
+            totalPages={totalPages}
+            total={total}
+            pageSize={pageSize}
+            onPage={setPage}
+            itemLabel="transaksi"
+            busy={paged.isPlaceholderData}
+            compact={isLg && !isXl}
+          />
         </>
       )}
     </>
@@ -609,13 +594,13 @@ export function RiwayatPage() {
         {/* Rentang Tanggal (pen): h52 p[0,14] gap10 surface r14 stroke line-soft */}
         <button
           type="button"
-          aria-label="Ubah rentang tanggal"
+          aria-label="Pilih tanggal"
           onClick={() => setRangeOpen(true)}
           className="press-scale flex h-[52px] w-full items-center gap-2.5 rounded-segment border border-line-soft bg-surface px-3.5 text-left transition-colors duration-150 ease-out hover:bg-surface-muted md:w-[320px] md:shrink-0"
         >
           <CalendarDays className="size-[18px] shrink-0 text-primary-soft" aria-hidden="true" />
           <span className="flex min-w-0 flex-1 flex-col gap-px">
-            <span className="text-[11.5px] font-semibold text-muted">Rentang Tanggal</span>
+            <span className="text-[11.5px] font-semibold text-muted">Tanggal</span>
             <span className="truncate text-[13.5px] font-semibold text-primary">
               {formatTanggalPendek(range.startDate)} – {formatTanggalPendek(range.endDate)}
             </span>
@@ -624,7 +609,7 @@ export function RiwayatPage() {
         </button>
 
         <SegmentedFilter
-          label="Status pembayaran"
+          label="Status transaksi"
           options={STATUS_OPTIONS}
           value={status}
           onChange={(v) => gantiFilter(() => setStatus(v))}

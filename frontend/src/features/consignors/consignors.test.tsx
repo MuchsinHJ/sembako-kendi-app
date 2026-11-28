@@ -27,14 +27,14 @@ describe('Daftar Penitip', () => {
     expect(await screen.findByText('Bu Rina')).toBeInTheDocument();
     expect(screen.getByText('Pak Joko')).toBeInTheDocument();
     expect(screen.getByText('Bu Sari')).toBeInTheDocument();
-    expect(screen.getByText('Nonaktif')).toBeInTheDocument();
+    expect(screen.getByText('Tidak aktif')).toBeInTheDocument();
   });
 
-  it('filter Punya saldo → hanya yang saldo ≠ 0 (c1 negatif, c2 positif)', async () => {
+  it('filter Belum disetor → hanya yang saldo ≠ 0 (c1 negatif, c2 positif)', async () => {
     renderAt('/penitip', '/penitip', <DaftarPenitipPage />);
     await screen.findByText('Bu Rina');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Punya saldo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Belum disetor' }));
 
     await waitFor(() => {
       expect(screen.queryByText('Bu Sari')).not.toBeInTheDocument();
@@ -65,7 +65,7 @@ describe('Daftar Penitip', () => {
       </MemoryRouter>
     );
     await userEvent.click(await screen.findByRole('button', { name: /bu rina/i }));
-    expect(await screen.findByText('Saldo kewajiban ke penitip')).toBeInTheDocument();
+    expect(await screen.findByText('Belum disetor ke penitip')).toBeInTheDocument();
   });
 
   it('tambah penitip baru via modal Tambah Penitip', async () => {
@@ -93,15 +93,15 @@ describe('Detail Penitip (c1: saldo negatif)', () => {
   it('tampil saldo negatif + info setoran dilarang', async () => {
     renderAt('/penitip/:id', '/penitip/c1', <DetailPenitipPage />);
 
-    expect(await screen.findByText('Saldo kewajiban ke penitip')).toBeInTheDocument();
+    expect(await screen.findByText('Belum disetor ke penitip')).toBeInTheDocument();
     expect(screen.getByText('-Rp15.000')).toBeInTheDocument();
-    expect(screen.getByText(/saldo negatif/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Minus:/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Catat Setoran' })).toBeDisabled();
   });
 
   it('kartu rincian: modal terjual, disetor, 1 produk aktif stok 8', async () => {
     renderAt('/penitip/:id', '/penitip/c1', <DetailPenitipPage />);
-    await screen.findByText('Saldo kewajiban ke penitip');
+    await screen.findByText('Belum disetor ke penitip');
 
     expect(screen.getByText('Rp40.000')).toBeInTheDocument(); // totalTerjualModal
     expect(screen.getByText('Rp55.000')).toBeInTheDocument(); // totalDisetor
@@ -111,7 +111,7 @@ describe('Detail Penitip (c1: saldo negatif)', () => {
 
   it('Catat Setoran: nominal ≤ 0 diblokir, > saldo tampil error (c2 saldo positif)', async () => {
     renderAt('/penitip/:id', '/penitip/c2', <DetailPenitipPage />);
-    await screen.findByText('Saldo kewajiban ke penitip');
+    await screen.findByText('Belum disetor ke penitip');
     await userEvent.click(screen.getByRole('button', { name: 'Catat Setoran' }));
 
     const dlg = getDialog();
@@ -122,43 +122,44 @@ describe('Detail Penitip (c1: saldo negatif)', () => {
 
     await userEvent.clear(input);
     await userEvent.type(input, '130000');
-    expect(dlg.getByText(/Jumlah setoran melebihi saldo kewajiban/)).toBeInTheDocument();
+    expect(dlg.getByText(/Jumlah setoran lebih besar dari uang yang belum disetor/)).toBeInTheDocument();
     expect(dlg.getByRole('button', { name: 'Simpan Setoran' })).toBeDisabled();
   });
 
   it('riwayat setoran c2 menampilkan baris', async () => {
     renderAt('/penitip/:id', '/penitip/c2', <DetailPenitipPage />);
-    await userEvent.click(await screen.findByRole('button', { name: /riwayat setoran/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /semua setoran/i }));
 
     const dlg = getDialog();
     expect(await dlg.findByText('Rp50.000')).toBeInTheDocument();
-    expect(dlg.getByText(/Sisa Rp70\.000/)).toBeInTheDocument();
+    expect(dlg.getByText(/Belum disetor Rp70\.000/)).toBeInTheDocument();
   });
 
   it('nonaktifkan c1 diblokir (422) dengan daftar produk berstok', async () => {
     renderAt('/penitip/:id', '/penitip/c1', <DetailPenitipPage />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Nonaktifkan Penitip' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Tandai Tidak Aktif' }));
 
     const dlg = getDialog();
-    await userEvent.click(dlg.getByRole('button', { name: 'Nonaktifkan Penitip' }));
+    await userEvent.click(dlg.getByRole('button', { name: 'Tandai Tidak Aktif' }));
 
     expect(await dlg.findByText('Rokok (titipan)')).toBeInTheDocument();
     // Tombol konfirmasi disembunyikan saat ada penghalang.
-    expect(dlg.queryByRole('button', { name: 'Nonaktifkan Penitip' })).not.toBeInTheDocument();
+    expect(dlg.queryByRole('button', { name: 'Tandai Tidak Aktif' })).not.toBeInTheDocument();
   });
 
   it('lihat produk titipan c1 (1 produk aktif, stok 8)', async () => {
     renderAt('/penitip/:id', '/penitip/c1', <DetailPenitipPage />);
-    await userEvent.click(await screen.findByRole('button', { name: /lihat produk titipan/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /lihat barang titipan/i }));
 
     const dlg = getDialog();
     expect(await dlg.findByText('Rokok (titipan)')).toBeInTheDocument();
-    expect(dlg.getByText(/Stok 8 · Rp30\.000/)).toBeInTheDocument();
+    expect(dlg.getByText('Stok 8')).toBeInTheDocument();
+    expect(dlg.getByText(/Rp30\.000/)).toBeInTheDocument();
   });
 
   it('edit data penitip via modal Edit Penitip', async () => {
     renderAt('/penitip/:id', '/penitip/c2', <DetailPenitipPage />);
-    await screen.findByText('Saldo kewajiban ke penitip');
+    await screen.findByText('Belum disetor ke penitip');
 
     const editBtns = screen.getAllByRole('button', { name: /edit penitip/i });
     expect(editBtns[0]).toBeDefined();
@@ -191,18 +192,18 @@ describe('Penitip md+', () => {
   it('daftar: ringkasan sebaris + kartu grid', async () => {
     renderAt('/penitip', '/penitip', <DaftarPenitipPage />);
     expect(await screen.findByText('Bu Rina')).toBeInTheDocument();
-    expect(screen.getByText('Total kewajiban penitip')).toBeInTheDocument();
-    expect(screen.getAllByText('Saldo kewajiban').length).toBeGreaterThan(0);
+    expect(screen.getByText('Total belum disetor')).toBeInTheDocument();
+    expect(screen.getAllByText('Belum disetor').length).toBeGreaterThan(0);
   });
 
   it('detail: panel bertab produk · setoran · pergerakan', async () => {
     renderAt('/penitip/:id', '/penitip/c1', <DetailPenitipPage />);
-    expect(await screen.findByRole('region', { name: 'Produk titipan' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Barang titipan' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: 'Riwayat setoran' }));
     expect(await screen.findByRole('region', { name: 'Riwayat setoran' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('radio', { name: 'Pergerakan' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Masuk & keluar' }));
     expect(
-      await screen.findByText('Belum ada penerimaan atau retur titipan.'),
+      await screen.findByText('Belum ada barang titipan yang diterima atau dikembalikan.'),
     ).toBeInTheDocument();
   });
 });

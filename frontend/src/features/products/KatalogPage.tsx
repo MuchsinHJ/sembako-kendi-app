@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ChevronDown,
   ChevronRight,
   LayoutGrid,
   List,
@@ -9,9 +10,8 @@ import {
   SearchX,
   TriangleAlert,
 } from 'lucide-react';
-import { useProductCategories, useProducts, useProductsPage } from './api';
+import { useProductCategories, useProductsPage } from './api';
 import { ProductFormModal } from './components/ProductFormModal';
-import { useDashboardSummary } from '@/features/dashboard/api';
 import { Button } from '@/components/Button';
 import { Badge } from '@/components/Badge';
 import { Card } from '@/components/Card';
@@ -19,23 +19,17 @@ import { ChipFilter } from '@/components/ChipFilter';
 import { Pagination } from '@/components/Pagination';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SearchField } from '@/components/SearchField';
-import { SegmentedFilter } from '@/components/SegmentedFilter';
 import { formatRupiah } from '@/lib/money';
 import { MQ } from '@/lib/breakpoints';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { usePageSize } from '@/lib/usePageSize';
 import { cn } from '@/lib/cn';
 import { daftarKategori, gabungKategori, labelKategoriTipe } from './kategori';
-import type { Product, StatusFilter, TipeFilter } from './types';
-
-const STATUS_OPTIONS = [
-  { value: 'SEMUA', label: 'Semua' },
-  { value: 'AKTIF', label: 'Aktif' },
-  { value: 'NONAKTIF', label: 'Nonaktif' },
-] as const;
+import type { Product, ProductFilters, TipeFilter } from './types';
 
 const TIPE_OPTIONS = [
   { value: 'SEMUA', label: 'Semua' },
-  { value: 'MILIK_SENDIRI', label: 'Milik Sendiri' },
+  { value: 'MILIK_SENDIRI', label: 'Barang toko' },
   { value: 'TITIPAN', label: 'Titipan' },
 ] as const;
 
@@ -63,14 +57,34 @@ function useTampilanKatalog(): [Tampilan, (v: Tampilan) => void] {
 }
 
 /**
+ * Status tampilan satu produk. Bagian katalog sudah memisahkan dijual / habis / tidak dijual,
+ * badge mempertegas plus menandai stok menipis (warna + teks, bukan warna saja).
+ */
+function statusProduk(p: Product): { label: string; variant: 'lunas' | 'peringatan' | 'netral' } {
+  if (p.status === 'NONAKTIF') return { label: 'Tidak dijual', variant: 'netral' };
+  if (p.stok === 0) return { label: 'Stok habis', variant: 'netral' };
+  if (p.stok <= p.stokMinimum) return { label: 'Menipis', variant: 'peringatan' };
+  return { label: 'Dijual', variant: 'lunas' };
+}
+
+function tipeLabel(p: Product) {
+  return p.tipe === 'TITIPAN'
+    ? p.consignor?.nama
+      ? `Titipan · ${p.consignor.nama}`
+      : 'Titipan'
+    : 'Barang toko';
+}
+
+/**
  * Baris produk (pen Produk - Beras Ramos 5 kg): surface r14 p10 gap10 stroke line-soft.
  * Thumb 52 r10 · info gap 3 (nama 14/600, kategori 12/500 muted, harga 13/700) ·
  * kolom status w78 gap5 (badge + stok 12/600: warning bila menipis) · chevron 16.
- * Nonaktif: nama/harga/ikon/stok/chevron memakai muted.
+ * Tidak dijual / stok habis: nama/harga/ikon/stok memakai muted.
  */
 function ProductRow({ product }: { product: Product }) {
   const menipis = product.stok <= product.stokMinimum;
-  const nonaktif = product.status === 'NONAKTIF';
+  const redup = product.status === 'NONAKTIF' || product.stok === 0;
+  const s = statusProduk(product);
   return (
     <Link
       to={`/produk/${product.id}`}
@@ -83,45 +97,43 @@ function ProductRow({ product }: { product: Product }) {
             alt=""
             className={cn(
               'size-full object-cover outline outline-1 -outline-offset-1 outline-black/10',
-              nonaktif && 'opacity-60',
+              redup && 'opacity-60',
             )}
           />
         ) : (
           <Package
-            className={cn('size-5', nonaktif ? 'text-muted' : 'text-primary-soft')}
+            className={cn('size-5', redup ? 'text-muted' : 'text-primary-soft')}
             aria-hidden="true"
           />
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-        <p
-          className={cn('truncate text-sm font-semibold', nonaktif ? 'text-muted' : 'text-primary')}
-        >
+        <p className={cn('truncate text-sm font-semibold', redup ? 'text-muted' : 'text-primary')}>
           {product.nama}
         </p>
         <p className="truncate text-xs font-medium text-muted">{labelKategoriTipe(product)}</p>
         <p
           className={cn(
             'text-[13px] font-bold tabular-nums',
-            nonaktif ? 'text-muted' : 'text-primary',
+            redup ? 'text-muted' : 'text-primary',
           )}
         >
           {formatRupiah(product.hargaJual)}
         </p>
       </div>
-      <div className="flex w-[78px] shrink-0 flex-col items-end gap-[5px]">
-        <Badge variant={nonaktif ? 'netral' : 'lunas'} label={nonaktif ? 'Nonaktif' : 'Aktif'} />
+      <div className="flex w-[92px] shrink-0 flex-col items-end gap-[5px]">
+        <Badge variant={s.variant} label={s.label} />
         <span
           className={cn(
             'text-xs font-semibold tabular-nums',
-            nonaktif ? 'text-muted' : menipis ? 'text-warning' : 'text-primary-soft',
+            redup ? 'text-muted' : menipis ? 'text-warning' : 'text-primary-soft',
           )}
         >
           Stok {product.stok}
         </span>
       </div>
       <ChevronRight
-        className={cn('size-4 shrink-0', nonaktif ? 'text-muted' : 'text-primary-soft')}
+        className={cn('size-4 shrink-0', redup ? 'text-muted' : 'text-primary-soft')}
         aria-hidden="true"
       />
     </Link>
@@ -134,11 +146,12 @@ function ProductRow({ product }: { product: Product }) {
  */
 function ProductTableRow({ product }: { product: Product }) {
   const menipis = product.stok <= product.stokMinimum;
-  const nonaktif = product.status === 'NONAKTIF';
+  const redup = product.status === 'NONAKTIF' || product.stok === 0;
+  const s = statusProduk(product);
   return (
     <Link
       to={`/produk/${product.id}`}
-      className="grid min-h-16 grid-cols-[minmax(0,1fr)_120px_120px_88px_96px_20px] items-center gap-3 px-4 py-2 transition-colors duration-150 ease-out hover:bg-surface-muted"
+      className="grid min-h-16 grid-cols-[minmax(0,1fr)_120px_120px_88px_104px_20px] items-center gap-3 px-4 py-2 transition-colors duration-150 ease-out hover:bg-surface-muted"
     >
       <span className="flex min-w-0 items-center gap-3">
         <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-surface-muted">
@@ -148,39 +161,30 @@ function ProductTableRow({ product }: { product: Product }) {
               alt=""
               className={cn(
                 'size-full object-cover outline outline-1 -outline-offset-1 outline-black/10',
-                nonaktif && 'opacity-60',
+                redup && 'opacity-60',
               )}
             />
           ) : (
             <Package
-              className={cn('size-[18px]', nonaktif ? 'text-muted' : 'text-primary-soft')}
+              className={cn('size-[18px]', redup ? 'text-muted' : 'text-primary-soft')}
               aria-hidden="true"
             />
           )}
         </span>
         <span className="flex min-w-0 flex-col gap-px">
           <span
-            className={cn(
-              'truncate text-sm font-semibold',
-              nonaktif ? 'text-muted' : 'text-primary',
-            )}
+            className={cn('truncate text-sm font-semibold', redup ? 'text-muted' : 'text-primary')}
           >
             {product.nama}
           </span>
           <span className="truncate text-xs text-muted">{product.kategori}</span>
         </span>
       </span>
-      <span className="truncate text-[12.5px] text-muted">
-        {product.tipe === 'TITIPAN'
-          ? product.consignor?.nama
-            ? `Titipan · ${product.consignor.nama}`
-            : 'Titipan'
-          : 'Milik sendiri'}
-      </span>
+      <span className="truncate text-[12.5px] text-muted">{tipeLabel(product)}</span>
       <span
         className={cn(
           'text-right text-sm font-bold tabular-nums',
-          nonaktif ? 'text-muted' : 'text-primary',
+          redup ? 'text-muted' : 'text-primary',
         )}
       >
         {formatRupiah(product.hargaJual)}
@@ -188,14 +192,14 @@ function ProductTableRow({ product }: { product: Product }) {
       <span
         className={cn(
           'flex items-center justify-end gap-1 text-[13px] font-semibold tabular-nums',
-          nonaktif ? 'text-muted' : menipis ? 'text-warning' : 'text-primary-soft',
+          redup ? 'text-muted' : menipis ? 'text-warning' : 'text-primary-soft',
         )}
       >
-        {menipis && !nonaktif && <TriangleAlert className="size-3.5" aria-hidden="true" />}
+        {menipis && !redup && <TriangleAlert className="size-3.5" aria-hidden="true" />}
         {product.stok}
       </span>
       <span className="flex justify-end">
-        <Badge variant={nonaktif ? 'netral' : 'lunas'} label={nonaktif ? 'Nonaktif' : 'Aktif'} />
+        <Badge variant={s.variant} label={s.label} />
       </span>
       <ChevronRight className="size-4 text-muted" aria-hidden="true" />
     </Link>
@@ -218,7 +222,8 @@ function SkeletonRow() {
 /** Kartu produk md+ (06 §5.1; canvas Tablet/Desktop Katalog): gambar + badge + info bawah. */
 function ProductCard({ product }: { product: Product }) {
   const menipis = product.stok <= product.stokMinimum;
-  const nonaktif = product.status === 'NONAKTIF';
+  const redup = product.status === 'NONAKTIF' || product.stok === 0;
+  const s = statusProduk(product);
   return (
     <Link
       to={`/produk/${product.id}`}
@@ -227,11 +232,11 @@ function ProductCard({ product }: { product: Product }) {
       <div
         className={cn(
           'relative flex aspect-[4/3] items-center justify-center bg-surface-muted',
-          nonaktif && 'opacity-55',
+          redup && 'opacity-55',
         )}
       >
         <div className="absolute left-3 top-3">
-          <Badge variant={nonaktif ? 'netral' : 'lunas'} label={nonaktif ? 'Nonaktif' : 'Aktif'} />
+          <Badge variant={s.variant} label={s.label} />
         </div>
         {product.tipe === 'TITIPAN' && (
           <div className="absolute right-3 top-3">
@@ -247,8 +252,8 @@ function ProductCard({ product }: { product: Product }) {
       <div className="flex flex-col gap-1 p-3.5">
         <p
           className={cn(
-            'line-clamp-2 text-[14.5px] font-semibold leading-snug text-primary',
-            nonaktif && 'text-muted',
+            'line-clamp-2 text-[14.5px] font-semibold leading-snug',
+            redup ? 'text-muted' : 'text-primary',
           )}
         >
           {product.nama}
@@ -257,7 +262,7 @@ function ProductCard({ product }: { product: Product }) {
         <p
           className={cn(
             'text-[18px] font-bold tabular-nums',
-            nonaktif ? 'text-muted' : 'text-primary',
+            redup ? 'text-muted' : 'text-primary',
           )}
         >
           {formatRupiah(product.hargaJual)}
@@ -265,10 +270,10 @@ function ProductCard({ product }: { product: Product }) {
         <span
           className={cn(
             'flex items-center gap-1 text-xs font-semibold',
-            menipis ? 'text-warning' : 'text-muted',
+            menipis && !redup ? 'text-warning' : 'text-muted',
           )}
         >
-          {menipis && <TriangleAlert className="size-3.5" aria-hidden="true" />}
+          {menipis && !redup && <TriangleAlert className="size-3.5" aria-hidden="true" />}
           Sisa {product.stok}
         </span>
       </div>
@@ -276,30 +281,29 @@ function ProductCard({ product }: { product: Product }) {
   );
 }
 
-/** Kartu ringkasan sebaris md+ (ide .pen U4Fuey): tombol yang langsung memfilter status. */
+/** Kartu ringkasan sebaris md+: menunjukkan jumlah per bagian, ketuk untuk menuju bagian itu. */
 function SummaryButton({
   label,
   value,
-  active,
+  hint,
   tone = 'surface',
   onClick,
 }: {
   label: string;
   value: number | string;
-  active?: boolean;
+  hint?: string | undefined;
   tone?: 'surface' | 'warning';
-  onClick?: () => void;
+  onClick: () => void;
 }) {
-  const Comp = onClick ? 'button' : 'div';
   return (
-    <Comp
-      {...(onClick ? { type: 'button' as const, onClick, 'aria-pressed': !!active } : {})}
+    <button
+      type="button"
+      onClick={onClick}
       className={cn(
-        'flex min-w-0 flex-col gap-0.5 rounded-[16px] border px-4 py-3 text-left',
-        onClick && 'press-scale transition-colors duration-150 ease-out',
-        tone === 'warning' ? 'border-transparent bg-warning-soft' : 'bg-surface',
-        tone === 'surface' &&
-          (active ? 'border-primary-soft' : 'border-line-soft hover:bg-surface-muted'),
+        'press-scale flex min-w-0 flex-col gap-0.5 rounded-[16px] border px-4 py-3 text-left transition-colors duration-150 ease-out',
+        tone === 'warning'
+          ? 'border-transparent bg-warning-soft'
+          : 'border-line-soft bg-surface hover:bg-surface-muted',
       )}
     >
       <span
@@ -308,23 +312,190 @@ function SummaryButton({
         {label}
       </span>
       <span className="text-[22px] font-bold leading-tight tabular-nums text-primary">{value}</span>
-    </Comp>
+      {hint && <span className="truncate text-xs text-muted">{hint}</span>}
+    </button>
   );
 }
 
-/** Layar Katalog (pen: list vertikal + filter + CTA pill bawah + load more). md+: grid/list + paginasi bernomor. */
+type BagianKey = 'siap' | 'habis' | 'tidak';
+
+const BAGIAN: Record<
+  BagianKey,
+  { judul: string; ket: string; filter: Pick<ProductFilters, 'status' | 'stok'> }
+> = {
+  siap: {
+    judul: 'Siap dijual',
+    ket: 'Bisa dipilih saat mencatat transaksi.',
+    filter: { status: 'AKTIF', stok: 'tersedia' },
+  },
+  habis: {
+    judul: 'Stok habis',
+    ket: 'Tidak muncul di Transaksi sampai stoknya ditambah.',
+    filter: { status: 'AKTIF', stok: 'habis' },
+  },
+  tidak: {
+    judul: 'Tidak dijual',
+    ket: 'Produk yang dihentikan. Untuk menjualnya lagi, buka produk lalu ubah statusnya ke Dijual.',
+    filter: { status: 'NONAKTIF' },
+  },
+};
+
+const URUTAN: readonly BagianKey[] = ['siap', 'habis', 'tidak'];
+
+/** Satu bagian katalog: judul + jumlah, daftar (grid/tabel/list), paginasi server sendiri. */
+function KatalogBagian({
+  bagian,
+  products,
+  total,
+  page,
+  totalPages,
+  pageSize,
+  onPage,
+  busy,
+  isMd,
+  tampilan,
+  terlipat,
+  onToggle,
+  sectionRef,
+}: {
+  bagian: BagianKey;
+  products: Product[];
+  total: number;
+  page: number;
+  totalPages: number;
+  pageSize: number;
+  onPage: (p: number) => void;
+  busy: boolean;
+  isMd: boolean;
+  tampilan: Tampilan;
+  /** Hanya bagian yang bisa dilipat (Tidak dijual). */
+  terlipat?: boolean;
+  onToggle?: () => void;
+  sectionRef: (el: HTMLElement | null) => void;
+}) {
+  const info = BAGIAN[bagian];
+  const headingId = useId();
+  const listId = useId();
+  const bisaLipat = onToggle !== undefined;
+
+  const judul = (
+    <span className="flex min-w-0 flex-1 flex-col gap-px text-left">
+      <span className="flex items-baseline gap-2">
+        <span id={headingId} className="text-[15px] font-bold text-primary">
+          {info.judul}
+        </span>
+        <span className="text-[13px] font-semibold tabular-nums text-muted">{total}</span>
+      </span>
+      <span className="text-xs text-muted">{info.ket}</span>
+    </span>
+  );
+
+  let isi: ReactNode;
+  if (isMd && tampilan === 'grid') {
+    /* Tablet 2–3 kolom, Desktop 4 kolom (06 §5.1): kartu bergambar (canvas qsy7c/U4Fuey). */
+    isi = (
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-3 xl:grid-cols-4 xl:gap-[18px]">
+        {products.map((p) => (
+          <ProductCard key={p.id} product={p} />
+        ))}
+      </div>
+    );
+  } else if (isMd) {
+    isi = (
+      <div className="overflow-hidden rounded-[16px] border border-line-soft bg-surface">
+        <div
+          aria-hidden="true"
+          className="grid h-10 grid-cols-[minmax(0,1fr)_120px_120px_88px_104px_20px] items-center gap-3 border-b border-line-soft bg-surface-muted/60 px-4 text-xs font-semibold text-muted"
+        >
+          <span>Produk</span>
+          <span>Tipe</span>
+          <span className="text-right">Harga jual</span>
+          <span className="text-right">Stok</span>
+          <span className="text-right">Status</span>
+          <span />
+        </div>
+        <ul className="divide-y divide-line-soft">
+          {products.map((p) => (
+            <li key={p.id}>
+              <ProductTableRow product={p} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  } else {
+    /* Mobile (pen Daftar Produk): list vertikal gap 10 */
+    isi = (
+      <div className="flex flex-col gap-2.5">
+        {products.map((p) => (
+          <ProductRow key={p.id} product={p} />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <section
+      ref={sectionRef}
+      aria-labelledby={headingId}
+      className="flex scroll-mt-4 flex-col gap-2.5 md:gap-3"
+    >
+      {bisaLipat ? (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={!terlipat}
+          aria-controls={listId}
+          className="press-scale -mx-1 flex min-h-11 items-center gap-3 rounded-[14px] px-1 py-1 transition-colors duration-150 ease-out hover:bg-surface"
+        >
+          {judul}
+          <span className="flex h-11 shrink-0 items-center gap-1 text-xs font-semibold text-primary-soft">
+            {terlipat ? 'Tampilkan' : 'Sembunyikan'}
+            <ChevronDown
+              className={cn(
+                'size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out',
+                !terlipat && 'rotate-180',
+              )}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+      ) : (
+        <div className="flex min-h-11 items-center">{judul}</div>
+      )}
+      {!terlipat && (
+        <div id={listId} className="flex flex-col gap-3">
+          <div className={cn('transition-opacity duration-150 ease-out', busy && 'opacity-60')}>
+            {isi}
+          </div>
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            total={total}
+            pageSize={pageSize}
+            onPage={onPage}
+            itemLabel={`produk ${info.judul.toLowerCase()}`}
+            busy={busy}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Layar Katalog. Produk dibagi tiga bagian berurutan, masing-masing berpaginasi server sendiri:
+ * Siap dijual (aktif, stok > 0) · Stok habis (aktif, stok 0) · Tidak dijual (nonaktif, terlipat).
+ * Pencarian, filter tipe & kategori berlaku ke ketiganya. md+: grid/list + kartu ringkasan.
+ */
 export function KatalogPage() {
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('SEMUA');
   const [tipe, setTipe] = useState<TipeFilter>('SEMUA');
   const [katAktif, setKatAktif] = useState('SEMUA');
   const [formOpen, setFormOpen] = useState(false);
-  const [page, setPage] = useState(1);
-  const [lihatSemua, setLihatSemua] = useState(false);
-  const [memuatSemua, setMemuatSemua] = useState(false);
-  const pageSize = 12;
-  // Tablet/desktop (canvas qsy7c/U4Fuey) = grid kartu bergambar / tabel; mobile = list.
+  const [tidakDijualTerbuka, setTidakDijualTerbuka] = useState(false);
+  const pageSize = usePageSize();
   const isMd = useMediaQuery(MQ.md);
   const [tampilan, setTampilan] = useTampilanKatalog();
 
@@ -333,87 +504,62 @@ export function KatalogPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  // Reset pagination saat filter berubah.
-  useEffect(() => {
-    setPage(1);
-    setLihatSemua(false);
-  }, [debounced, status, tipe, katAktif]);
-
-  const filters = {
+  const base: ProductFilters = {
     search: debounced,
-    status,
     tipe,
     limit: pageSize,
     ...(katAktif !== 'SEMUA' ? { kategori: katAktif } : {}),
   };
-  // Mobile: infinite "Berikutnya / Lihat semua". md+: satu halaman server per nomor + prefetch.
-  const infinite = useProducts(filters, { enabled: !isMd });
-  const paged = useProductsPage(filters, page, { enabled: isMd });
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = infinite;
-  const isLoading = isMd ? paged.isLoading : infinite.isLoading;
-  const isError = isMd ? paged.isError : infinite.isError;
-  const refetch = isMd ? paged.refetch : infinite.refetch;
 
-  // Ringkasan md+: total aktif/nonaktif (limit 1 — hanya butuh angka total) + stok menipis.
-  const jumlahAktif = useProductsPage({ status: 'AKTIF', limit: 1 }, 1, { enabled: isMd });
-  const jumlahNonaktif = useProductsPage({ status: 'NONAKTIF', limit: 1 }, 1, { enabled: isMd });
-  const summary = useDashboardSummary();
-
-  async function goToNextPage() {
-    const loadedPages = data?.pages.length ?? 0;
-    if (page < loadedPages) {
-      setPage((current) => current + 1);
-      return;
-    }
-    if (hasNextPage) {
-      const result = await fetchNextPage();
-      if (!result.isError) setPage((current) => current + 1);
-    }
+  // Halaman tiap bagian kembali ke 1 saat filter berubah.
+  const filterKey = JSON.stringify(base);
+  const [pages, setPages] = useState<Record<BagianKey, number>>({ siap: 1, habis: 1, tidak: 1 });
+  const [filterKeySebelumnya, setFilterKeySebelumnya] = useState(filterKey);
+  if (filterKey !== filterKeySebelumnya) {
+    setFilterKeySebelumnya(filterKey);
+    setPages({ siap: 1, habis: 1, tidak: 1 });
   }
 
-  async function loadAllProducts() {
-    setMemuatSemua(true);
-    try {
-      let more = hasNextPage;
-      while (more) {
-        const result = await fetchNextPage();
-        if (result.isError) break;
-        more = result.hasNextPage;
-      }
-      setLihatSemua(true);
-    } finally {
-      setMemuatSemua(false);
-    }
-  }
+  const siap = useProductsPage({ ...base, ...BAGIAN.siap.filter }, pages.siap);
+  const habis = useProductsPage({ ...base, ...BAGIAN.habis.filter }, pages.habis);
+  const tidak = useProductsPage({ ...base, ...BAGIAN.tidak.filter }, pages.tidak);
+  const queries = { siap, habis, tidak };
 
-  const products = isMd
-    ? (paged.data?.data ?? [])
-    : lihatSemua
-      ? (data?.pages.flatMap((p) => p.data) ?? [])
-      : (data?.pages[page - 1]?.data ?? data?.pages[0]?.data ?? []);
-  const loadedProducts = data?.pages.flatMap((p) => p.data) ?? [];
-  const total = (isMd ? paged.data?.pagination.total : data?.pages[0]?.pagination.total) ?? 0;
-  const loaded = isMd ? !!paged.data : !!data;
-  const filterAktif = status !== 'SEMUA' || tipe !== 'SEMUA' || katAktif !== 'SEMUA';
-  const katalogKosong = !isLoading && !isError && total === 0 && !debounced && !filterAktif;
-  const tidakDitemukan = !isLoading && !isError && total === 0 && !katalogKosong;
-  // Paginasi mobile hanya tampil bila server melaporkan lebih dari satu halaman.
-  const perluPaginasi = !isMd && (data?.pages[0]?.pagination.totalPages ?? 1) > 1;
+  const isLoading = URUTAN.some((k) => queries[k].isLoading);
+  const isError = URUTAN.some((k) => queries[k].isError);
+  const loaded = URUTAN.every((k) => !!queries[k].data);
+  const totalOf = (k: BagianKey) => queries[k].data?.pagination.total ?? 0;
+  const total = URUTAN.reduce((s, k) => s + totalOf(k), 0);
+  const filterAktif = tipe !== 'SEMUA' || katAktif !== 'SEMUA';
+  const katalogKosong = loaded && !isError && total === 0 && !debounced && !filterAktif;
+  const tidakDitemukan = loaded && !isError && total === 0 && !katalogKosong;
+  const menipisCount = (siap.data?.data ?? []).filter((p) => p.stok <= p.stokMinimum).length;
+
+  const sectionEls = useRef<Partial<Record<BagianKey, HTMLElement | null>>>({});
+  function keBagian(k: BagianKey) {
+    if (k === 'tidak') setTidakDijualTerbuka(true);
+    requestAnimationFrame(() => sectionEls.current[k]?.scrollIntoView({ block: 'start' }));
+  }
+  function gantiHalaman(k: BagianKey, p: number) {
+    setPages((prev) => ({ ...prev, [k]: p }));
+    // Judul bagian kembali terlihat bila pengguna sudah menggulir melewatinya.
+    const el = sectionEls.current[k];
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+  }
 
   function kosongkanPencarian() {
     setSearch('');
     setDebounced('');
     setTipe('SEMUA');
-    setStatus('SEMUA');
     setKatAktif('SEMUA');
   }
 
   // Daftar kategori dasar (tidak terpengaruh oleh filter kategori aktif agar pilihan tidak hilang).
-  const { data: baseCategories = [] } = useProductCategories({ status, tipe });
+  const { data: baseCategories = [] } = useProductCategories({ tipe });
   const kategoriList = useMemo(() => {
-    const termuat = isMd ? (paged.data?.data ?? []) : (data?.pages.flatMap((p) => p.data) ?? []);
+    const termuat = [siap.data, habis.data, tidak.data].flatMap((d) => d?.data ?? []);
     return gabungKategori(baseCategories, daftarKategori(termuat.map((p) => p.kategori)));
-  }, [baseCategories, isMd, paged.data, data]);
+  }, [baseCategories, siap.data, habis.data, tidak.data]);
 
   const chipTipe = (
     <div role="group" aria-label="Filter tipe produk" className="flex flex-wrap gap-2">
@@ -453,20 +599,21 @@ export function KatalogPage() {
   );
 
   return (
-    <div className="flex min-h-[calc(100dvh-128px-env(safe-area-inset-bottom))] flex-col gap-3 md:min-h-0 md:gap-4">
-      {/* Header (pen gap 3). CTA header hanya md+ (canvas qsy7c/U4Fuey); mobile memakai pill bawah. */}
+    <div className="flex flex-col gap-3 md:gap-4">
+      {/* Header: tombol tambah di kanan atas — pill ringkas "Tambah" (mobile), "Tambah Produk" (md+). */}
       <ScreenHeader
         eyebrow="KATALOG"
         title="Produk"
-        info={loaded && !katalogKosong ? `${total} produk ditampilkan` : undefined}
+        info={loaded && !katalogKosong ? `${total} produk` : undefined}
         action={
           <Button
-            className="hidden h-11 shrink-0 gap-2 ps-4 pe-5 text-sm md:inline-flex"
+            className="h-11 shrink-0 gap-1.5 ps-3.5 pe-4 text-sm md:gap-2 md:ps-4 md:pe-5"
             aria-label="Tambah Produk"
             onClick={() => setFormOpen(true)}
           >
             <Plus className="size-4" aria-hidden="true" />
-            <span>Tambah Produk</span>
+            <span className="md:hidden">Tambah</span>
+            <span className="hidden md:inline">Tambah Produk</span>
           </Button>
         }
       />
@@ -474,21 +621,21 @@ export function KatalogPage() {
       {isMd && !katalogKosong && (
         <div className="grid grid-cols-3 gap-3">
           <SummaryButton
-            label="Produk aktif"
-            value={jumlahAktif.data?.pagination.total ?? '–'}
-            active={status === 'AKTIF'}
-            onClick={() => setStatus(status === 'AKTIF' ? 'SEMUA' : 'AKTIF')}
+            label="Siap dijual"
+            value={siap.data ? totalOf('siap') : '–'}
+            hint={menipisCount > 0 ? `${menipisCount} stoknya menipis` : undefined}
+            onClick={() => keBagian('siap')}
           />
           <SummaryButton
-            label="Nonaktif"
-            value={jumlahNonaktif.data?.pagination.total ?? '–'}
-            active={status === 'NONAKTIF'}
-            onClick={() => setStatus(status === 'NONAKTIF' ? 'SEMUA' : 'NONAKTIF')}
+            label="Stok habis"
+            value={habis.data ? totalOf('habis') : '–'}
+            tone={totalOf('habis') > 0 ? 'warning' : 'surface'}
+            onClick={() => keBagian('habis')}
           />
           <SummaryButton
-            tone="warning"
-            label="Stok menipis"
-            value={summary.data?.produkLowStock.length ?? '–'}
+            label="Tidak dijual"
+            value={tidak.data ? totalOf('tidak') : '–'}
+            onClick={() => keBagian('tidak')}
           />
         </div>
       )}
@@ -534,16 +681,7 @@ export function KatalogPage() {
                 ))}
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              {chipTipe}
-              <SegmentedFilter
-                label="Status"
-                options={STATUS_OPTIONS}
-                value={status}
-                onChange={setStatus}
-                className="w-full lg:w-[340px]"
-              />
-            </div>
+            {chipTipe}
             {chipKategori}
           </div>
         ) : (
@@ -553,20 +691,8 @@ export function KatalogPage() {
               onChange={setSearch}
               placeholder="Cari nama atau kategori produk"
             />
-
-            {/* Filter tipe (pen Filter Kategori: chip 44, gap 8) */}
             {chipTipe}
-
-            {/* Filter kategori (tambahan di luar canvas): baris geser horizontal seperti chip kategori POS,
-                daftar tetap utuh saat salah satu kategori dipilih. */}
             {chipKategori}
-
-            <SegmentedFilter
-              label="Status"
-              options={STATUS_OPTIONS}
-              value={status}
-              onChange={setStatus}
-            />
           </div>
         ))}
 
@@ -582,7 +708,11 @@ export function KatalogPage() {
         <Card variant="warning" className="items-start">
           <p className="text-sm font-semibold text-warning">Gagal memuat produk.</p>
           <p className="text-xs text-warning">Periksa koneksi lalu coba lagi.</p>
-          <Button variant="secondary" className="mt-1 h-10 px-4 text-xs" onClick={() => refetch()}>
+          <Button
+            variant="secondary"
+            className="mt-1 h-10 px-4 text-xs"
+            onClick={() => URUTAN.forEach((k) => void queries[k].refetch())}
+          >
             Coba lagi
           </Button>
         </Card>
@@ -596,8 +726,7 @@ export function KatalogPage() {
           </div>
           <p className="text-lg font-semibold text-primary">Belum ada produk</p>
           <p className="max-w-[280px] text-[13px] leading-normal text-muted">
-            Katalog masih kosong. Tambahkan produk pertama supaya bisa dipilih saat mencatat
-            transaksi.
+            Tambahkan produk pertama Anda supaya bisa dipilih saat mencatat transaksi.
           </p>
           <Button className="h-12 gap-[7px] px-6 text-sm" onClick={() => setFormOpen(true)}>
             <Plus className="size-4" aria-hidden="true" />
@@ -615,7 +744,7 @@ export function KatalogPage() {
           <p className="text-lg font-semibold text-primary">Produk tidak ditemukan</p>
           <p className="max-w-[270px] text-[13px] leading-normal text-muted">
             {debounced
-              ? `Tidak ada produk yang cocok dengan “${debounced}”. Coba kata kunci lain atau kosongkan pencarian.`
+              ? `Tidak ada produk dengan nama “${debounced}”. Coba kata lain atau kosongkan pencarian.`
               : 'Tidak ada produk yang cocok dengan filter ini. Coba pilih filter lain.'}
           </p>
           <Button
@@ -630,139 +759,34 @@ export function KatalogPage() {
 
       {!isLoading &&
         !isError &&
-        products.length > 0 &&
-        (isMd ? (
-          <div
-            className={cn(
-              'transition-opacity duration-150 ease-out',
-              paged.isPlaceholderData && 'opacity-60',
-            )}
-          >
-            {tampilan === 'grid' ? (
-              /* Tablet 3 kolom, Desktop 4 kolom (06 §5.1): kartu bergambar (canvas qsy7c/U4Fuey). */
-              <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-3 xl:grid-cols-4 xl:gap-[18px]">
-                {products.map((p) => (
-                  <ProductCard key={p.id} product={p} />
-                ))}
-              </div>
-            ) : (
-              <div className="overflow-hidden rounded-[16px] border border-line-soft bg-surface">
-                <div
-                  aria-hidden="true"
-                  className="grid h-10 grid-cols-[minmax(0,1fr)_120px_120px_88px_96px_20px] items-center gap-3 border-b border-line-soft bg-surface-muted/60 px-4 text-xs font-semibold text-muted"
-                >
-                  <span>Produk</span>
-                  <span>Tipe</span>
-                  <span className="text-right">Harga jual</span>
-                  <span className="text-right">Stok</span>
-                  <span className="text-right">Status</span>
-                  <span />
-                </div>
-                <ul className="divide-y divide-line-soft">
-                  {products.map((p) => (
-                    <li key={p.id}>
-                      <ProductTableRow product={p} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        ) : (
-          /* Mobile (pen Daftar Produk): list vertikal gap 10 */
-          <div className="flex flex-col gap-2.5">
-            {products.map((p) => (
-              <ProductRow key={p.id} product={p} />
-            ))}
-          </div>
-        ))}
-
-      {isMd && !isLoading && !isError && products.length > 0 && (
-        <Pagination
-          page={page}
-          totalPages={paged.data?.pagination.totalPages ?? 1}
-          total={total}
-          pageSize={pageSize}
-          onPage={setPage}
-          itemLabel="produk"
-          busy={paged.isPlaceholderData}
-        />
-      )}
-
-      {/* Paginasi mobile (tambahan): hanya muncul bila produk melebihi satu halaman server (12). */}
-      {!isLoading && !isError && products.length > 0 && perluPaginasi && !lihatSemua && (
-        <div className="flex flex-col items-center gap-2 pt-1">
-          <p className="text-xs text-muted">
-            Menampilkan {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} dari {total}{' '}
-            produk
-          </p>
-          <div className="flex w-full flex-wrap items-center justify-center gap-2">
-            {page > 1 && (
-              <Button
-                variant="secondary"
-                className="h-11 px-4 text-xs"
-                onClick={() => setPage((p) => p - 1)}
-              >
-                Sebelumnya
-              </Button>
-            )}
-            {hasNextPage || page < (data?.pages.length ?? 0) ? (
-              <Button
-                variant="secondary"
-                className="h-11 px-4 text-xs"
-                onClick={() => void goToNextPage()}
-                disabled={isFetchingNextPage}
-              >
-                {isFetchingNextPage
-                  ? 'Memuat…'
-                  : `Berikutnya${page * pageSize < total ? ` (${Math.max(0, total - page * pageSize)} produk)` : ''}`}
-              </Button>
-            ) : null}
-            {total > loadedProducts.length && (
-              <Button
-                variant="secondary"
-                className="h-11 px-4 text-xs"
-                onClick={() => void loadAllProducts()}
-                disabled={memuatSemua || isFetchingNextPage}
-              >
-                {memuatSemua ? 'Memuat semua…' : `Lihat semua (${total})`}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-      {!isMd &&
-        lihatSemua &&
-        products.length > 0 &&
-        (data?.pages[0]?.pagination.totalPages ?? 1) > 1 && (
-          <div className="flex flex-col items-center gap-2 pt-1">
-            {memuatSemua && (
-              <p role="status" className="text-xs text-muted">
-                Memuat sisa produk…
-              </p>
-            )}
-            <Button
-              variant="secondary"
-              className="h-11 px-4 text-xs"
-              onClick={() => {
-                setLihatSemua(false);
-                setPage(1);
+        URUTAN.map((k) => {
+          const q = queries[k];
+          if (!q.data || q.data.pagination.total === 0) return null;
+          return (
+            <KatalogBagian
+              key={k}
+              bagian={k}
+              products={q.data.data}
+              total={q.data.pagination.total}
+              page={pages[k]}
+              totalPages={q.data.pagination.totalPages}
+              pageSize={pageSize}
+              onPage={(p) => gantiHalaman(k, p)}
+              busy={q.isPlaceholderData}
+              isMd={isMd}
+              tampilan={tampilan}
+              sectionRef={(el) => {
+                sectionEls.current[k] = el;
               }}
-            >
-              Tampilkan per halaman
-            </Button>
-          </div>
-        )}
-
-      {/* Tombol Tambah Produk (pen): pill 48 primary, menempel di bawah konten (Content justify space-between) */}
-      {!isLoading && !katalogKosong && (
-        <div className="mt-auto pt-1 md:hidden">
-          <Button className="h-12 w-full gap-[7px] text-sm" onClick={() => setFormOpen(true)}>
-            <Plus className="size-4" aria-hidden="true" />
-            <span>Tambah Produk</span>
-          </Button>
-        </div>
-      )}
+              {...(k === 'tidak'
+                ? {
+                    terlipat: !tidakDijualTerbuka,
+                    onToggle: () => setTidakDijualTerbuka((v) => !v),
+                  }
+                : {})}
+            />
+          );
+        })}
 
       <ProductFormModal open={formOpen} onClose={() => setFormOpen(false)} />
     </div>

@@ -113,7 +113,7 @@ export function ConsignorFormModal({ open, onClose, initial, onSuccess }: Consig
       onClose={onClose}
       title={isEdit ? 'Edit Penitip' : 'Tambah Penitip'}
       subtitle={
-        isEdit ? 'Ubah data penitip' : 'Penitip baru langsung bisa dipilih untuk produk titipan'
+        isEdit ? 'Ubah data penitip' : 'Penitip baru langsung bisa dipilih untuk barang titipan'
       }
       titleClassName="text-[17px] font-bold"
       footer={

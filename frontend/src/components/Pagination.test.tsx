@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Pagination } from './Pagination';
 import { pageWindow } from '@/lib/usePagedQuery';
+import { mockViewport } from '@/test/helpers';
 
 describe('pageWindow', () => {
   it('semua nomor bila ≤7 halaman', () => {
@@ -18,7 +19,8 @@ describe('pageWindow', () => {
 });
 
 describe('Pagination', () => {
-  it('ringkasan rentang + navigasi halaman', async () => {
+  it('md+: ringkasan rentang + navigasi halaman bernomor', async () => {
+    const restore = mockViewport(1280);
     const onPage = vi.fn();
     render(
       <Pagination page={2} totalPages={4} total={40} pageSize={12} onPage={onPage} itemLabel="produk" />,
@@ -29,6 +31,18 @@ describe('Pagination', () => {
     expect(onPage).toHaveBeenCalledWith(3);
     await userEvent.click(screen.getByRole('button', { name: 'Halaman 4' }));
     expect(onPage).toHaveBeenCalledWith(4);
+    restore();
+  });
+
+  it('mobile: varian ringkas Hal. X dari Y dengan tombol sebelumnya/berikutnya', async () => {
+    const onPage = vi.fn();
+    render(
+      <Pagination page={2} totalPages={5} total={50} pageSize={10} onPage={onPage} itemLabel="transaksi" />,
+    );
+    expect(screen.getByRole('navigation', { name: 'Paginasi transaksi' })).toHaveTextContent('Hal. 2 dari 5');
+    expect(screen.queryByRole('button', { name: 'Halaman 3' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Halaman sebelumnya' }));
+    expect(onPage).toHaveBeenCalledWith(1);
   });
   it('tidak tampil bila hanya satu halaman', () => {
     const { container } = render(

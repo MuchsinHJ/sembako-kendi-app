@@ -59,9 +59,9 @@ export function DateRangeSheet({
   value,
   defaultValue,
   onApply,
-  title = 'Rentang Tanggal',
+  title = 'Pilih tanggal',
   subtitle = 'Pilih tanggal mulai dan akhir',
-  note = 'Mengubah rentang hanya memfilter daftar riwayat. Data transaksi tidak diubah atau dihapus.',
+  note = 'Tanggal hanya menyaring daftar. Data transaksi tidak berubah.',
 }: DateRangeSheetProps) {
   const startId = useId();
   const endId = useId();
@@ -211,7 +211,7 @@ export function DateRangeSheet({
         ))}
       </div>
 
-      {invalid && <InlineError>Tanggal selesai harus setelah tanggal mulai. Perbaiki rentang sebelum menerapkan.</InlineError>}
+      {invalid && <InlineError>Tanggal selesai harus sesudah tanggal mulai.</InlineError>}
 
       {/* Kartu Kalender (pen): bg r16 p12 gap8 */}
       <div className="flex flex-col gap-2 rounded-[16px] bg-bg p-3">

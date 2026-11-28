@@ -13,21 +13,33 @@ import type { ReportRange } from '../types';
 
 const TABS = [
   { to: '/laporan/penjualan', label: 'Penjualan' },
-  { to: '/laporan/konsinyasi', label: 'Konsinyasi' },
+  { to: '/laporan/konsinyasi', label: 'Titip Jual' },
   { to: '/laporan/utang', label: 'Utang' },
 ];
 
-/** Tab antar laporan (md+): pindah laporan tanpa kembali ke Beranda. */
-export function ReportTabs() {
+/**
+ * Tab antar laporan: pindah laporan tanpa kembali ke Beranda.
+ * `compact` (mobile, di bawah header): segmen h44 selebar layar, teks 12.5.
+ */
+export function ReportTabs({ compact = false }: { compact?: boolean }) {
   return (
-    <nav aria-label="Jenis laporan" className="flex h-[52px] gap-1 rounded-segment bg-surface-muted p-1">
+    <nav
+      aria-label="Jenis laporan"
+      className={cn(
+        'flex gap-1 bg-surface-muted p-1',
+        compact ? 'h-11 rounded-[12px]' : 'h-[52px] rounded-segment',
+      )}
+    >
       {TABS.map((t) => (
         <NavLink
           key={t.to}
           to={t.to}
           className={({ isActive }) =>
             cn(
-              'press-scale flex min-w-[112px] items-center justify-center rounded-segment-active border px-4 text-[13px] transition-colors duration-150 ease-out',
+              'press-scale flex items-center justify-center border transition-colors duration-150 ease-out',
+              compact
+                ? 'min-w-0 flex-1 rounded-[9px] px-2 text-[12.5px]'
+                : 'min-w-[112px] rounded-segment-active px-4 text-[13px]',
               isActive
                 ? 'border-line-soft bg-surface font-semibold text-primary'
                 : 'border-transparent font-medium text-muted hover:bg-surface/70',
@@ -67,9 +79,14 @@ export function ReportWideHeader({
           <p className="text-[12.5px] text-muted">{subtitle}</p>
         </div>
         {onExport && (
-          <Button variant="secondary" className="h-11 shrink-0 px-4 text-[13px]" onClick={onExport} disabled={exportDisabled}>
+          <Button
+            variant="secondary"
+            className="h-11 shrink-0 px-4 text-[13px]"
+            onClick={onExport}
+            disabled={exportDisabled}
+          >
             <Download className="size-4" aria-hidden="true" />
-            Ekspor
+            Unduh
           </Button>
         )}
       </header>
@@ -120,7 +137,11 @@ export function StatCard({
         {value}
       </span>
       {hint && (
-        <span className={cn('truncate text-xs', tone === 'dark' ? 'text-accent-soft' : 'text-muted')}>{hint}</span>
+        <span
+          className={cn('truncate text-xs', tone === 'dark' ? 'text-accent-soft' : 'text-muted')}
+        >
+          {hint}
+        </span>
       )}
     </div>
   );
@@ -140,7 +161,10 @@ export function WideCard({
   return (
     <section
       aria-label={title}
-      className={cn('flex min-w-0 flex-col gap-3 rounded-[20px] border border-line-soft bg-surface p-4', className)}
+      className={cn(
+        'flex min-w-0 flex-col gap-3 rounded-[20px] border border-line-soft bg-surface p-4',
+        className,
+      )}
     >
       <div className="flex min-h-6 items-center justify-between gap-3">
         <h2 className="text-[15px] font-bold text-primary">{title}</h2>
@@ -181,15 +205,31 @@ export function DataTable({
             ))}
           </tr>
         </thead>
-        <tbody className="[&>tr]:border-b [&>tr]:border-line-soft [&>tr:last-child]:border-b-0">{children}</tbody>
+        <tbody className="[&>tr]:border-b [&>tr]:border-line-soft [&>tr:last-child]:border-b-0">
+          {children}
+        </tbody>
       </table>
     </div>
   );
 }
 
-export function Td({ children, right, className }: { children: ReactNode; right?: boolean; className?: string }) {
+export function Td({
+  children,
+  right,
+  className,
+}: {
+  children: ReactNode;
+  right?: boolean;
+  className?: string;
+}) {
   return (
-    <td className={cn('h-[52px] px-4 text-[13px] text-primary', right && 'text-right tabular-nums', className)}>
+    <td
+      className={cn(
+        'h-[52px] px-4 text-[13px] text-primary',
+        right && 'text-right tabular-nums',
+        className,
+      )}
+    >
       {children}
     </td>
   );

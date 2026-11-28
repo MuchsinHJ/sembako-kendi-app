@@ -2,7 +2,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ChartColumn,
   ChevronRight,
-  HandCoins,
   Package,
   Plus,
   ReceiptText,
@@ -10,15 +9,20 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
 import { useTransactionsPage } from '@/features/transactions/api';
 import {
+  KELAS_KARTU_BATAL,
   formatWaktuRelatif,
-  kodeTransaksi,
+  isDibatalkan,
   ringkasanProdukTransaksi,
 } from '@/features/transactions/utils';
-import type { Transaction } from '@/features/transactions/types';
+import {
+  KodeTransaksi,
+  NominalTransaksi,
+  StatusBadge,
+} from '@/features/transactions/components/TransactionStatus';
+import { LAPORAN_LINKS } from './laporanLinks';
 import { formatRupiah } from '@/lib/money';
 import { formatTanggalPanjang } from '@/lib/date';
 import { cn } from '@/lib/cn';
@@ -147,15 +151,6 @@ function PanelLink({ to, children }: { to: string; children: ReactNode }) {
   );
 }
 
-function StatusBadge({ t }: { t: Transaction }) {
-  if (t.statusTransaksi === 'DIBATALKAN') return <Badge variant="netral" label="Dibatalkan" />;
-  return t.statusPembayaran === 'LUNAS' ? (
-    <Badge variant="lunas" label="Lunas" />
-  ) : (
-    <Badge variant="utang" label="Utang" />
-  );
-}
-
 function TransaksiTerbaru() {
   const { data, isLoading, isError, refetch } = useTransactionsPage({ limit: MAKS_TRANSAKSI }, 1);
   const list = data?.data ?? [];
@@ -189,35 +184,33 @@ function TransaksiTerbaru() {
       {list.length > 0 && (
         <ul className="-mx-1 flex flex-col">
           {list.map((t, i) => {
-            const batal = t.statusTransaksi === 'DIBATALKAN';
+            const batal = isDibatalkan(t);
+            const sebelumBatal = i > 0 && isDibatalkan(list[i - 1] ?? t);
             return (
-              <li key={t.id} className={cn(i > 0 && 'border-t border-line-soft')}>
+              <li
+                key={t.id}
+                className={cn(
+                  i > 0 && !batal && !sebelumBatal && 'border-t border-line-soft',
+                  batal && 'my-1',
+                )}
+              >
                 <Link
                   to={`/riwayat?trx=${t.id}`}
-                  className="flex min-h-14 items-center gap-3 rounded-[12px] px-1 py-2 transition-colors duration-150 ease-out hover:bg-surface-muted"
+                  className={cn(
+                    'flex min-h-14 items-center gap-3 rounded-[12px] px-1 py-2 transition-colors duration-150 ease-out',
+                    batal ? cn('border px-2.5', KELAS_KARTU_BATAL) : 'hover:bg-surface-muted',
+                  )}
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span
-                      className={cn(
-                        'truncate text-[13px] font-bold',
-                        batal ? 'text-muted' : 'text-primary',
-                      )}
-                    >
-                      {kodeTransaksi(t)}
-                    </span>
+                    <KodeTransaksi t={t} />
                     <span className="truncate text-xs text-muted">
                       {formatWaktuRelatif(t.tanggal)} ·{' '}
                       {t.namaPembeli?.trim() || ringkasanProdukTransaksi(t.items)}
                     </span>
                   </div>
-                  <span
-                    className={cn(
-                      'shrink-0 text-[14.5px] font-bold tabular-nums',
-                      batal ? 'text-muted line-through' : 'text-primary',
-                    )}
-                  >
+                  <NominalTransaksi t={t} className="shrink-0 text-[14.5px]">
                     {formatRupiah(t.total)}
-                  </span>
+                  </NominalTransaksi>
                   <span className="flex w-[92px] shrink-0 justify-end">
                     <StatusBadge t={t} />
                   </span>
@@ -291,27 +284,6 @@ function StokMenipis({ produk }: { produk: DashboardSummary['produkLowStock'] })
   );
 }
 
-const LAPORAN: Array<{ to: string; title: string; desc: string; icon: LucideIcon }> = [
-  {
-    to: '/laporan/penjualan',
-    title: 'Laporan Penjualan',
-    desc: 'Omzet, profit, tren, produk terlaris',
-    icon: ChartColumn,
-  },
-  {
-    to: '/laporan/konsinyasi',
-    title: 'Laporan Konsinyasi',
-    desc: 'Titipan terjual & kewajiban penitip',
-    icon: HandCoins,
-  },
-  {
-    to: '/laporan/utang',
-    title: 'Laporan Utang',
-    desc: 'Utang pelanggan per periode',
-    icon: ReceiptText,
-  },
-];
-
 /**
  * Beranda md+ (canvas W6JN0 / krHal, ditingkatkan):
  * 4 kartu metrik sebaris (2×2 di tablet potret) · Transaksi terbaru | Stok menipis + Bulan ini ·
@@ -377,14 +349,14 @@ export function HomeWide({
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <MetricCard
             tone="dark"
-            label="Omzet hari ini"
+            label="Total penjualan hari ini"
             value={formatRupiah(data.hariIni.omzet)}
             hint={`dari ${data.hariIni.transactionCount} transaksi`}
           />
           <MetricCard
-            label="Estimasi profit"
+            label="Perkiraan untung"
             value={formatRupiah(data.hariIni.profit)}
-            hint="Hari ini, setelah harga modal"
+            hint="Hari ini, penjualan dikurangi harga beli"
           />
           <MetricCard
             tone="warning"
@@ -400,10 +372,10 @@ export function HomeWide({
             }
           />
           <MetricCard
-            label="Kewajiban penitip"
+            label="Uang untuk penitip"
             value={formatRupiah(data.totalKewajibanPenitip)}
             to="/penitip"
-            hint="Saldo yang harus disetor"
+            hint="Belum disetor ke penitip"
           />
         </div>
       )}
@@ -420,13 +392,13 @@ export function HomeWide({
             >
               <dl className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-0.5 rounded-[12px] bg-surface-muted p-3">
-                  <dt className="text-xs text-muted">Omzet</dt>
+                  <dt className="text-xs text-muted">Total penjualan</dt>
                   <dd className="truncate text-[17px] font-bold tabular-nums text-primary">
                     {formatRupiah(data.bulanBerjalan.omzet)}
                   </dd>
                 </div>
                 <div className="flex flex-col gap-0.5 rounded-[12px] bg-surface-muted p-3">
-                  <dt className="text-xs text-muted">Profit</dt>
+                  <dt className="text-xs text-muted">Untung</dt>
                   <dd className="truncate text-[17px] font-bold tabular-nums text-primary">
                     {formatRupiah(data.bulanBerjalan.profit)}
                   </dd>
@@ -441,7 +413,7 @@ export function HomeWide({
       </div>
 
       <nav aria-label="Pintasan laporan" className="grid gap-3 lg:grid-cols-3">
-        {LAPORAN.map((l) => (
+        {LAPORAN_LINKS.map((l) => (
           <Link
             key={l.to}
             to={l.to}

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Package, Plus, ShoppingBasket } from 'lucide-react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useProductCategories, useProducts, useProductsPage } from '@/features/products/api';
+import { useProductCategories, useProductsPage } from '@/features/products/api';
+import { usePageSize } from '@/lib/usePageSize';
+import { useKeyboardBottomStyle } from '@/lib/useVirtualKeyboard';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ChipFilter } from '@/components/ChipFilter';
@@ -179,8 +181,6 @@ function ProductTile({
   );
 }
 
-const PAGE_SIZE = 12;
-
 /**
  * Layar POS. Mobile = alur 4 langkah (pen TO213 → p6iFM → NOO66/Iz4Nr → maq6j/lhvUF),
  * langkah disimpan di `?langkah=` agar tombol kembali peramban berfungsi.
@@ -207,10 +207,12 @@ export function PosPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [hasil, setHasil] = useState<Transaction | null>(null);
   const [page, setPage] = useState(1);
-  const [lihatSemuaProduk, setLihatSemuaProduk] = useState(false);
-  const [memuatSemua, setMemuatSemua] = useState(false);
   const [katAktif, setKatAktif] = useState('SEMUA');
   const create = useCreateTransaction();
+  const pageSize = usePageSize();
+  // Bar keranjang menempel di bawah; saat keyboard virtual terbuka (mis. mengetik pencarian)
+  // bar naik tepat di atas keyboard (BottomNav disembunyikan), bukan hilang.
+  const keranjangBarStyle = useKeyboardBottomStyle();
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search), 250);
@@ -219,7 +221,6 @@ export function PosPage() {
 
   useEffect(() => {
     setPage(1);
-    setLihatSemuaProduk(false);
   }, [debounced, katAktif]);
 
   const cartItems = [...cart.values()];
@@ -249,50 +250,20 @@ export function PosPage() {
       setSearchParams(langkah === 'konfirmasi' ? { langkah: 'keranjang' } : {}, { replace: true });
   }
 
-  const filters = {
-    status: 'AKTIF' as const,
-    limit: PAGE_SIZE,
+  const cari = {
     ...(debounced ? { search: debounced } : {}),
     ...(katAktif !== 'SEMUA' ? { kategori: katAktif } : {}),
   };
-
-  // Mobile: infinite "Muat produk lainnya". md+: satu halaman server per nomor halaman.
-  const infinite = useProducts(filters, { enabled: !isMd });
-  const paged = useProductsPage(filters, page, { enabled: isMd });
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = infinite;
-  const isLoading = isMd ? paged.isLoading : infinite.isLoading;
-  const isError = isMd ? paged.isError : infinite.isError;
-  const refetch = isMd ? paged.refetch : infinite.refetch;
-  const allLoadedProducts = data?.pages.flatMap((p) => p.data) ?? [];
-  const totalProducts =
-    (isMd ? paged.data?.pagination.total : data?.pages[0]?.pagination.total) ?? 0;
-
-  async function goNextPage() {
-    const loadedPages = data?.pages.length ?? 0;
-    if (page < loadedPages) {
-      setPage((current) => current + 1);
-      return;
-    }
-    if (hasNextPage) {
-      const result = await fetchNextPage();
-      if (!result.isError) setPage((current) => current + 1);
-    }
-  }
-
-  async function loadAllProducts() {
-    setMemuatSemua(true);
-    try {
-      let more = hasNextPage;
-      while (more) {
-        const result = await fetchNextPage();
-        if (result.isError) break;
-        more = result.hasNextPage;
-      }
-      setLihatSemuaProduk(true);
-    } finally {
-      setMemuatSemua(false);
-    }
-  }
+  // Hanya produk yang bisa dijual: aktif DAN stok > 0. Halaman server bernomor di semua layar.
+  const paged = useProductsPage(
+    { status: 'AKTIF', stok: 'tersedia', limit: pageSize, ...cari },
+    page,
+  );
+  // Jumlah produk aktif yang stoknya habis (cukup total, limit 1) untuk catatan kecil.
+  const habis = useProductsPage({ status: 'AKTIF', stok: 'habis', limit: 1, ...cari }, 1);
+  const jumlahHabis = habis.data?.pagination.total ?? 0;
+  const { isLoading, isError, refetch } = paged;
+  const totalProducts = paged.data?.pagination.total ?? 0;
 
   function setQty(product: Product, qty: number) {
     // Panel md+: menambah produk setelah transaksi tersimpan memulai transaksi baru;
@@ -355,18 +326,20 @@ export function PosPage() {
     if (!isMd) setSearchParams({}, { replace: true });
   }
 
-  const products = isMd
-    ? (paged.data?.data ?? [])
-    : lihatSemuaProduk
-      ? allLoadedProducts
-      : (data?.pages[page - 1]?.data ?? data?.pages[0]?.data ?? []);
+  const products = paged.data?.data ?? [];
 
   // Daftar kategori dasar (produk aktif, tidak terpengaruh saat salah satu kategori dipilih).
   const { data: baseCategories = [] } = useProductCategories({ status: 'AKTIF' });
   const kategoriList = useMemo(() => {
-    const termuat = isMd ? (paged.data?.data ?? []) : (data?.pages.flatMap((p) => p.data) ?? []);
+    const termuat = paged.data?.data ?? [];
     return gabungKategori(baseCategories, daftarKategori(termuat.map((p) => p.kategori)));
-  }, [baseCategories, isMd, paged.data, data]);
+  }, [baseCategories, paged.data]);
+
+  const catatanHabis = jumlahHabis > 0 && (
+    <p className="text-xs text-muted">
+      {jumlahHabis} produk stok habis tidak ditampilkan. Tambah stoknya di Katalog.
+    </p>
+  );
 
   /* ── Langkah mobile setelah pilih produk ── */
   if (langkah === 'keranjang' && cart.size > 0) {
@@ -483,31 +456,35 @@ export function PosPage() {
               <p className="text-lg font-semibold text-primary">
                 {debounced || katAktif !== 'SEMUA'
                   ? 'Produk tidak ditemukan'
-                  : 'Belum ada produk aktif'}
+                  : 'Belum ada produk siap dijual'}
               </p>
               <p className="max-w-[280px] text-[13px] leading-normal text-muted">
                 {debounced || katAktif !== 'SEMUA'
-                  ? 'Coba kata kunci atau kategori lain.'
-                  : 'Aktifkan atau tambahkan produk di Katalog supaya bisa dipilih saat mencatat transaksi.'}
+                  ? 'Coba kata lain atau pilih kategori lain.'
+                  : 'Tambahkan produk atau isi stoknya di Katalog supaya bisa dipilih di sini.'}
               </p>
+              {catatanHabis}
             </div>
           )}
 
           {!isLoading && !isError && products.length > 0 && (
             <>
-              {/* Baris Label Daftar (pen): h18 — "Produk aktif" 12.5/500 · jumlah 12 */}
-              <div className="flex h-[18px] items-center justify-between">
-                <span className="text-[12.5px] font-medium text-muted">Produk aktif</span>
-                <span className="text-xs text-muted">{totalProducts} produk</span>
+              {/* Baris Label Daftar (pen): "Siap dijual" 12.5/500 · jumlah 12 */}
+              <div className="flex flex-col gap-0.5">
+                <div className="flex min-h-[18px] items-center justify-between">
+                  <span className="text-[12.5px] font-medium text-muted">Siap dijual</span>
+                  <span className="text-xs text-muted">{totalProducts} produk</span>
+                </div>
+                {catatanHabis}
               </div>
-              {isMd ? (
-                <>
-                  <div
-                    className={cn(
-                      'grid grid-cols-1 gap-3 transition-opacity duration-150 ease-out lg:grid-cols-2',
-                      paged.isPlaceholderData && 'opacity-60',
-                    )}
-                  >
+              <div
+                className={cn(
+                  'transition-opacity duration-150 ease-out',
+                  paged.isPlaceholderData && 'opacity-60',
+                )}
+              >
+                {isMd ? (
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                     {products.map((p) => (
                       <ProductTile
                         key={p.id}
@@ -517,74 +494,29 @@ export function PosPage() {
                       />
                     ))}
                   </div>
-                  <Pagination
-                    className="pt-1"
-                    page={page}
-                    totalPages={paged.data?.pagination.totalPages ?? 1}
-                    total={totalProducts}
-                    pageSize={PAGE_SIZE}
-                    onPage={setPage}
-                    itemLabel="produk"
-                    busy={paged.isPlaceholderData}
-                  />
-                </>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {products.map((p) => (
-                    <ProductRow
-                      key={p.id}
-                      product={p}
-                      qty={cart.get(p.id)?.qty ?? 0}
-                      onChange={setQty}
-                    />
-                  ))}
-                </div>
-              )}
-              {!isMd && !lihatSemuaProduk && (hasNextPage || page < (data?.pages.length ?? 0)) && (
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  <Button
-                    variant="secondary"
-                    className="h-11 px-4 text-xs"
-                    onClick={() => void goNextPage()}
-                    disabled={isFetchingNextPage}
-                  >
-                    {isFetchingNextPage ? 'Memuat…' : 'Muat produk lainnya'}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    className="h-11 px-4 text-xs"
-                    onClick={() => void loadAllProducts()}
-                    disabled={memuatSemua || isFetchingNextPage}
-                  >
-                    {memuatSemua ? 'Memuat semua…' : `Lihat semua (${totalProducts})`}
-                  </Button>
-                </div>
-              )}
-              {!isMd && page > 1 && !lihatSemuaProduk && (
-                <Button
-                  variant="secondary"
-                  className="mx-auto h-11 px-4 text-xs"
-                  onClick={() => setPage((p) => p - 1)}
-                >
-                  Halaman sebelumnya
-                </Button>
-              )}
-              {!isMd && lihatSemuaProduk && (
-                <div className="flex flex-col items-center gap-2 pt-1">
-                  {memuatSemua && (
-                    <p role="status" className="text-xs text-muted">
-                      Memuat sisa produk…
-                    </p>
-                  )}
-                  <Button
-                    variant="secondary"
-                    className="h-11 px-4 text-xs"
-                    onClick={() => setLihatSemuaProduk(false)}
-                  >
-                    Kembali ke muat bertahap
-                  </Button>
-                </div>
-              )}
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {products.map((p) => (
+                      <ProductRow
+                        key={p.id}
+                        product={p}
+                        qty={cart.get(p.id)?.qty ?? 0}
+                        onChange={setQty}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+              <Pagination
+                className="pt-1"
+                page={page}
+                totalPages={paged.data?.pagination.totalPages ?? 1}
+                total={totalProducts}
+                pageSize={pageSize}
+                onPage={setPage}
+                itemLabel="produk"
+                busy={paged.isPlaceholderData}
+              />
             </>
           )}
         </div>
@@ -638,7 +570,9 @@ export function PosPage() {
 
       {/* Bar Keranjang (pen G49pEA): surface + garis atas line-soft, p[12,20,14,20], di atas bottom nav */}
       {!isMd && cartCount > 0 && (
-        <div className="fixed inset-x-0 bottom-[calc(63px+max(25px,env(safe-area-inset-bottom)))] z-30 border-t border-line-soft bg-surface px-5 pb-3.5 pt-3 md:hidden">
+        <div
+          style={keranjangBarStyle}
+          className="fixed inset-x-0 bottom-[calc(63px+max(25px,env(safe-area-inset-bottom)))] z-30 border-t border-line-soft bg-surface px-5 pb-3.5 pt-3 md:hidden">
           <div className="mx-auto flex w-full max-w-[430px] items-center justify-between gap-2.5">
             <div className="flex min-w-0 flex-col gap-px">
               <span className="text-xs text-muted">{ringkasItem(cartItems)}</span>

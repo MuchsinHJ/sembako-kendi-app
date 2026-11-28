@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/http';
 import { usePagedQuery } from '@/lib/usePagedQuery';
 import type {
@@ -26,19 +26,7 @@ export function listConsignorsApi(
   return apiFetch<PagedResult<Consignor>>(`/consignors?${q.toString()}`);
 }
 
-/** Query key konvensi §5.5: `['consignors', filters]`. */
-export function useConsignors(filters: ConsignorFilters, options?: { enabled?: boolean }) {
-  return useInfiniteQuery({
-    queryKey: ['consignors', filters],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => listConsignorsApi({ ...filters, page: pageParam }),
-    getNextPageParam: (last) =>
-      last.pagination.page < last.pagination.totalPages ? last.pagination.page + 1 : undefined,
-    enabled: options?.enabled ?? true,
-  });
-}
-
-/** Satu halaman penitip (md+, grid + paginasi bernomor). */
+/** Satu halaman penitip (paginasi bernomor di semua layar). */
 export function useConsignorsPage(
   filters: ConsignorFilters,
   page: number,
@@ -93,19 +81,7 @@ export function listConsignorPaymentsApi(
   return apiFetch<PagedResult<ConsignorPayment>>(`/consignors/${id}/payments?${q.toString()}`);
 }
 
-/** Query key konvensi §5.5: `['consignors', id, 'payments']`. */
-export function useConsignorPayments(id: string) {
-  return useInfiniteQuery({
-    queryKey: ['consignors', id, 'payments'],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => listConsignorPaymentsApi(id, { page: pageParam }),
-    getNextPageParam: (last) =>
-      last.pagination.page < last.pagination.totalPages ? last.pagination.page + 1 : undefined,
-    enabled: !!id,
-  });
-}
-
-/** Satu halaman riwayat setoran (panel md+, paginasi bernomor). */
+/** Satu halaman riwayat setoran (paginasi bernomor). Key diawali `['consignors', id, 'payments']`. */
 export function useConsignorPaymentsPage(id: string, page: number, limit = 8) {
   return usePagedQuery({
     queryKey: ['consignors', id, 'payments', 'paged', limit],
@@ -269,17 +245,6 @@ export function useMovementsPage(filters: MovementFilters, page: number, limit =
     queryKey: ['consignment', 'movements', 'paged', filters, limit],
     page,
     fetchPage: (p) => listMovementsApi({ ...filters, page: p, limit }),
-    enabled: !!(filters.consignorId || filters.productId),
-  });
-}
-
-export function useMovements(filters: MovementFilters) {
-  return useInfiniteQuery({
-    queryKey: ['consignment', 'movements', filters],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => listMovementsApi({ ...filters, page: pageParam }),
-    getNextPageParam: (last) =>
-      last.pagination.page < last.pagination.totalPages ? last.pagination.page + 1 : undefined,
     enabled: !!(filters.consignorId || filters.productId),
   });
 }
